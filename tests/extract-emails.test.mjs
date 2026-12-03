@@ -10,7 +10,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 // DOM, so the parsing can be checked without a browser.
 globalThis.__BL_TEST__ = {};
 new Function(await readFile(path.join(root, "bookmarklets", "text", "extract-emails.js"), "utf8"))();
-const { emailsIn, normaliseEmail, unmask, decodeCfEmail, phoneIn, splitName, isName, isRole, dedupe, dropSharedPhones, dropRepeatedNames, toCsv, vcardOf } = globalThis.__BL_TEST__.emails;
+const { emailsIn, normaliseEmail, unmask, decodeCfEmail, phoneIn, splitName, isName, isRole, siteOf, dedupe, dropSharedPhones, dropRepeatedNames, toCsv, vcardOf } = globalThis.__BL_TEST__.emails;
 delete globalThis.__BL_TEST__;
 
 const protect = (email, key = 0x3c) =>
@@ -35,6 +35,15 @@ test("a file name is not an address", () => {
   assert.equal(normaliseEmail("bundle@2.1.0.js"), "");
   assert.equal(normaliseEmail("media@screen.css"), "");
   assert.deepEqual(emailsIn("background: url(logo@2x.png); write to crew@northwind.example"), ["crew@northwind.example"]);
+});
+
+// A newsletter form's placeholder is the form talking, not a contact.
+test("a form placeholder is not a contact", () => {
+  assert.equal(normaliseEmail("name@company.com"), "");
+  assert.equal(normaliseEmail("you@example.com"), "");
+  assert.equal(normaliseEmail("someone@example.org"), "");
+  assert.equal(normaliseEmail("your@email.com"), "");
+  assert.equal(normaliseEmail("dana@northwind.example"), "dana@northwind.example");
 });
 
 test("bracketed at and dot spellings are read as an address", () => {
@@ -64,8 +73,21 @@ test("a Cloudflare-protected address decodes with its own key", () => {
 });
 
 test("phones are found without swallowing dates or addresses", () => {
+  // A five-digit last group is common outside North America; cutting it to four
+  // turns the number into somebody else's.
+  assert.equal(phoneIn("Telephone: +47 241 39402"), "+47 241 39402");
+  assert.equal(phoneIn("Telephone: +41 22 791 21 11"), "+41 22 791 21 11");
+  // A fax printed first must not win over the contact's telephone.
+  assert.equal(phoneIn("Fax: +1 202 974 3663 Telephone: +1 202 974 3000"), "+1 202 974 3000");
+  // A ZIP+4 and a pair of years share the shape of a phone and none of the meaning.
+  assert.equal(phoneIn("Geneva, CH-1211, 91203-2336"), "");
+  assert.equal(phoneIn("2024 2025"), "");
   assert.equal(phoneIn("Call +1 (503) 555-0142 any time"), "+1 (503) 555-0142");
+  // A number that opens with a bracket keeps it.
+  assert.equal(phoneIn("Ombuds line (202) 303-5399"), "(202) 303-5399");
   assert.equal(phoneIn("503.555.0142 ext. 12"), "503.555.0142 ext. 12");
+  // A labelled number keeps its extension too.
+  assert.equal(phoneIn("Telephone: 503-555-0142 ext. 12"), "503-555-0142 ext. 12");
   // A comma starts a new fact, so the relay number stays out of the phone.
   assert.equal(phoneIn("call 503-823-4000, Relay Service: 711"), "503-823-4000");
   assert.equal(phoneIn("call 503-823-4000 711"), "503-823-4000");
@@ -91,11 +113,35 @@ test("names are people and labels are roles", () => {
   assert.equal(isName("Dana"), false);
   assert.equal(isName("dana@northwind.example"), false);
   assert.equal(isName(""), false);
+  // A department, a region and a label set in caps are all printed where a
+  // person's name goes, and none of them is a person.
+  assert.equal(isName("Alumni Relations"), false);
+  assert.equal(isName("Human Resources"), false);
+  assert.equal(isName("Member Care"), false);
+  assert.equal(isName("Africa Region"), false);
+  assert.equal(isName("New York"), false);
+  assert.equal(isName("Asia Pacific"), false);
+  assert.equal(isName("Puerto Rico"), false);
+  assert.equal(isName("BOSTON.GOV SEARCH"), false);
+  assert.equal(isName("Sign Up"), false);
+  assert.equal(isName("Keio University"), false);
+  assert.equal(isName("Donor Portal"), false);
+  assert.equal(isRole("Donor Portal"), false);
+  assert.equal(isName("Address"), false);
+  assert.equal(isName("Mailing Address"), false);
 
   assert.equal(isRole("Press enquiries"), true);
   assert.equal(isRole("Security team"), true);
   assert.equal(isRole("Executive Director"), true);
   assert.equal(isRole("publicity team"), true);
+  assert.equal(isRole("Human Resources"), true);
+  assert.equal(isRole("Division of Communications"), true);
+  assert.equal(isRole("Keio University"), true);
+  assert.equal(isRole("Address"), false);
+  // Link text is a sentence and belongs in neither column.
+  assert.equal(isRole("Contact Blood Donor Care via email"), false);
+  assert.equal(isRole("email the ombuds office directly"), false);
+  assert.equal(isRole("Inquiry email"), false);
   assert.equal(isRole("Dana Whitfield"), false);
   assert.equal(isRole("Press enquiries."), false);
   assert.equal(isRole("press@northwind.example"), false);
@@ -127,6 +173,17 @@ test("a name repeated across rows is dropped too", () => {
     { email: "d@x.example", name: "Dana Whitfield" },
   ]);
   assert.deepEqual(records.map((record) => record.name), ["", "", "", "Dana Whitfield"]);
+});
+
+// A card's first link is often a banner; only the address's own site is trusted.
+test("a link is matched to the address's organisation", () => {
+  assert.equal(siteOf("collaborate.kde.org"), "kde.org");
+  assert.equal(siteOf("www.afro.who.int"), "who.int");
+  assert.equal(siteOf("naacpimageawards.net"), "naacpimageawards.net");
+  assert.equal(siteOf("www.bbc.co.uk"), "bbc.co.uk");
+  assert.equal(siteOf("buaa.edu.cn"), "buaa.edu.cn");
+  assert.notEqual(siteOf("naacpimageawards.net"), siteOf("naacpnet.org"));
+  assert.equal(siteOf(""), "");
 });
 
 test("a name splits once, at the first space", () => {

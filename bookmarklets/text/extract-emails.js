@@ -19,6 +19,8 @@
   const EDGES = /^[\s.,;:<>()[\]"'`]+|[\s.,;:<>()[\]"'`]+$/g;
   // A file name reads like an address after an @: logo@2x.png, icon@3x.webp.
   const FILE_TLD = /\.(png|jpe?g|gif|svg|webp|avif|ico|bmp|css|js|mjs|json|map|woff2?|ttf|otf|eot|mp[34]|webm|mov|wav|pdf|zip|gz|rar|7z|docx?|xlsx?|pptx?|txt|csv|html?)$/i;
+  // A newsletter form ships a placeholder in its email field; nobody reads it.
+  const PLACEHOLDER = /@(?:example\.(?:com|org|net)|(?:company|domain|email|yourdomain|website|test|mysite|site)\.(?:com|org|net))$/i;
   const trimEdges = (value) => String(value ?? "").replace(EDGES, "");
 
   const normaliseEmail = (raw) => {
@@ -27,7 +29,7 @@
       value = decodeURIComponent(value);
     } catch {}
     value = trimEdges(value.split("?")[0].split("#")[0].replace(/\s+/g, "")).toLowerCase();
-    if (FILE_TLD.test(value)) return "";
+    if (FILE_TLD.test(value) || PLACEHOLDER.test(value)) return "";
     // The TLD is letters or punycode; "pkg@1.2.3" and "@media" are not addresses.
     if (!/^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,24}$/.test(value)) return "";
     return value;
@@ -56,24 +58,52 @@
     return out;
   };
 
-  // The first group is 2–4 digits so a two-digit area code after a country code
-  // ("+44 20 7946 0958") is read whole instead of from its area code onward.
-  const PHONE = /(?:\+?\d{1,3}[\s.-]?)?(?:\(\d{2,4}\)[\s.-]?)?\d{2,4}[\s.-]?\d{3,4}(?:[\s.-]?\d{2,4})?(?:\s*(?:x|ext\.?|extension)\s*\d{1,6})?/gi;
+  // A phone is one run of digits with its separators, so a five-digit last group
+  // ("+47 241 39402") stays whole. Groups are 2–4 digits, but real numbers use 5
+  // and single digits too, and cutting one is worse than reading it whole.
+  const PHONE = /(?:\+|\()?\d[\d \t().\u00a0-]{5,}\d/g;
+  // A first-match copy keeps its .index; String.match with /g does not.
+  const PHONE_ONE = new RegExp(PHONE.source);
+  const PHONE_LABEL = /(?:telephone|phone|tel|call)[^\d+]{0,12}/gi;
+  const trimPhone = (value) =>
+    value.trim().replace(/^[^\d+(]+/, "").replace(/[\s.,;:-]+$/, "").replace(/\)$/, "").replace(/\s+/g, " ");
+  // "503-823-4000 711": a 3-digit group past eleven digits is a relay, not the number.
+  const relayStripped = (candidate) =>
+    candidate.replace(/\D/g, "").length > 11 ? candidate.replace(/\s\d{3}$/, "").trim() : candidate;
+  const usablePhone = (candidate) => {
+    const digits = candidate.replace(/\D/g, "");
+    if (digits.length < 7 || digits.length > 15) return false;
+    if (/^\d{4}[-/.]\d{1,2}[-/.]\d{1,2}$/.test(candidate)) return false;
+    if (/^\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}$/.test(candidate)) return false;
+    // "2015-2026" is a copyright range, not a phone number. "91203-2336" is a
+    // ZIP+4, and "2024 2025" a pair of years.
+    if (/^\d{4}\s*[-–—]\s*\d{4}$/.test(candidate)) return false;
+    if (/^\d{4}\s+\d{4}$/.test(candidate)) return false;
+    if (/^\d{5}-\d{4}$/.test(candidate)) return false;
+    return true;
+  };
   const phoneIn = (text) => {
     const source = String(text ?? "").replace(EMAIL, " ");
+    const extension = (candidate, rest) => {
+      const ext = rest.match(/^\s*(?:x|ext\.?|extension)\s*\d{1,6}/i);
+      return ext ? `${candidate} ${ext[0].trim()}` : candidate;
+    };
+    // A "Telephone:" line is this contact's number even when a fax is printed
+    // above it, so a labelled run is preferred over the first one on the page.
+    for (const label of source.matchAll(PHONE_LABEL)) {
+      const start = label.index + label[0].length;
+      const rest = source.slice(start, start + 40);
+      const hit = rest.match(PHONE_ONE);
+      if (!hit) continue;
+      const candidate = extension(relayStripped(trimPhone(hit[0].split(",")[0])), rest.slice(hit.index + hit[0].length));
+      if (usablePhone(candidate)) return candidate;
+    }
     for (const match of source.matchAll(PHONE)) {
       // A comma starts a new fact — "503-823-4000, Relay Service: 711" — so the
       // relay number must not be glued onto the phone.
-      let candidate = match[0].split(",")[0].trim().replace(/\s+/g, " ");
-      // It is also written without the comma: "503-823-4000 711". A 3-digit
-      // group past eleven digits is a relay or extension, not the number.
-      if (candidate.replace(/\D/g, "").length > 11) candidate = candidate.replace(/\s\d{3}$/, "").trim();
-      const digits = candidate.replace(/\D/g, "");
-      if (digits.length < 7 || digits.length > 15) continue;
-      if (/^\d{4}[-/.]\d{1,2}[-/.]\d{1,2}$/.test(candidate)) continue;
-      // "2015-2026" is a copyright range, not a phone number.
-      if (/^\d{4}\s*[-–—]\s*\d{4}$/.test(candidate)) continue;
-      return candidate;
+      // It is also written without the comma: "503-823-4000 711".
+      const candidate = extension(relayStripped(trimPhone(match[0].split(",")[0])), source.slice(match.index + match[0].length));
+      if (usablePhone(candidate)) return candidate;
     }
     return "";
   };
@@ -87,21 +117,35 @@
 
   // Pages label blocks as well as people. "Press enquiries" belongs in the
   // company/role column; "Important." belongs nowhere.
-  const ROLE = /\b(press|security|support|enquir(?:y|ies)|inquir(?:y|ies)|info|information|help|general|contact|media|legal|billing|events|jobs|careers|abuse|privacy|webmaster|marketing|partnerships?|membership|fundraising|community|education|research|sales|team|office|department|desk|service|services|admin|administrator|publicity|director|manager|coordinator|engineer|officer|lead|editor|designer|developer|analyst|assistant|specialist|consultant|founder|president|chair|treasurer|secretary|architect|scientist|professor|lecturer|intern|volunteer|owner|partner|counsel|attorney|paralegal|receptionist|dispatcher)\b/i;
-  const NOISE = /^(important|click|here|read|more|learn|send|us|our|all|this|that|please|note|email|address|back|next|submit)\b/i;
+  const ROLE = /\b(press|security|support|enquir(?:y|ies)|inquir(?:y|ies)|info|information|help|general|contact|media|legal|billing|events|jobs|careers|abuse|privacy|webmasters?|marketing|partnerships?|membership|fundraising|community|education|research|sales|team|office|departments?|divisions?|desk|service|services|admin|administrator|publicity|director|manager|coordinator|engineer|officer|lead|editor|designer|developer|analyst|assistant|specialist|consultant|founder|president|chair|treasurer|secretary|architect|scientist|professor|lecturer|intern|volunteer|owner|partner|counsel|attorney|paralegal|receptionist|dispatcher|relations|resources|communications|affairs|regions?|chapters?|bureaus?|centres?|centers?|programs?|programmes?|magazines?|care|search|universit(?:y|ies)|college|institute|school|academy|foundations?|laborator(?:y|ies)|labs?|inc|llc|ltd|gmbh|corp(?:oration)?|company|group|agency|association|society|council|commission|authority|ministry|federation|alliance|trust|charity|nonprofit|ngo|portals?|dashboards?|donor|newsletters?|donat(?:e|ions?)|shop|store)\b/i;
+  const NOISE = /^(important|click|here|read|more|learn|send|us|our|all|this|that|please|note|email|address|mailing|back|next|submit|sign\s*up|subscribe|search|log\s*in|login|menu|home)\b/i;
+  // "Contact Blood Donor Care via email" is a link's sentence, not a label.
+  const SENTENCE = /\b(?:via|the|your|our|this|that|directly|click|here|email|e-?mail|please|call|visit|portal|dashboard|donor|newsletter)\b/i;
+  // Regions, states and countries are printed where a person's name would be.
+  const PLACE = /^(?:new|north|south|east|west|central|latin|middle|upper|lower)\s|(?:region|province|county|islands?|republic|states?|city|valley|coast|pacific|atlantic|asia|europe|americas?)$|^(?:puerto rico|hong kong)$/i;
   const clean = (value) => String(value ?? "").replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
 
   // Two or three capitalised words, no punctuation ending, no digits. A single
   // word is too often a button label, so a name needs at least two.
   const isName = (value) => {
     const text = clean(value);
-    if (!text || text.length > 56 || /[@\d]/.test(text) || NOISE.test(text) || ROLE.test(text)) return false;
+    if (!text || text.length > 56 || /[@\d]/.test(text) || NOISE.test(text) || ROLE.test(text) || PLACE.test(text)) return false;
     if (/[.,:;!?]$/.test(text)) return false;
+    // "BOSTON.GOV SEARCH" is a label set in caps; every real name has a lower-case letter.
+    if (!/[a-z]/.test(text)) return false;
     return /^\p{Lu}[\p{L}'’.-]*(?:\s+(?:\p{Lu}[\p{L}'’.-]*|\p{Ll}{1,4})){1,2}$/u.test(text);
   };
   const isRole = (value) => {
     const text = clean(value);
-    return Boolean(text) && text.length <= 48 && !/[@\d]/.test(text) && !/[.,:;!?]$/.test(text) && ROLE.test(text);
+    return (
+      Boolean(text) &&
+      text.length <= 48 &&
+      text.split(/\s+/).length <= 5 &&
+      !/[@\d]/.test(text) &&
+      !/[.,:;!?]$/.test(text) &&
+      !SENTENCE.test(text) &&
+      ROLE.test(text)
+    );
   };
 
   const dedupe = (records) => {
@@ -129,6 +173,16 @@
   };
   const dropSharedPhones = (records) => dropShared(records, "phone");
   const dropRepeatedNames = (records) => dropShared(records, "name");
+
+  // A card's first link is often a banner or a "read more", so a link is only
+  // trusted when it points back to the address's own organisation.
+  const PUBLIC_SUFFIX = /^(?:co|com|org|net|ac|gov|edu|gob|or|ne|go)\.[a-z]{2}$/i;
+  const siteOf = (host) => {
+    const parts = String(host ?? "").toLowerCase().replace(/^www\./, "").split(".");
+    if (parts.length <= 2) return parts.join(".");
+    const lastTwo = parts.slice(-2).join(".");
+    return PUBLIC_SUFFIX.test(lastTwo) ? parts.slice(-3).join(".") : lastTwo;
+  };
 
   const csvCell = (value) => {
     const text = String(value ?? "");
@@ -160,7 +214,7 @@
       .join("\r\n");
 
   if (globalThis.__BL_TEST__) {
-    globalThis.__BL_TEST__.emails = { emailsIn, normaliseEmail, unmask, decodeCfEmail, phoneIn, splitName, isName, isRole, dedupe, dropSharedPhones, dropRepeatedNames, toCsv, vcardOf };
+    globalThis.__BL_TEST__.emails = { emailsIn, normaliseEmail, unmask, decodeCfEmail, phoneIn, splitName, isName, isRole, siteOf, dedupe, dropSharedPhones, dropRepeatedNames, toCsv, vcardOf };
     return;
   }
 
@@ -258,10 +312,13 @@
     return { name: "", role: "" };
   }
 
-  function linkFor(record) {
+  function linkFor(record, email) {
+    const site = siteOf(String(email ?? "").split("@")[1]);
+    if (!site) return "";
     for (const anchor of record.querySelectorAll('a[href^="http"]')) {
-      const href = anchor.getAttribute("href") ?? "";
-      if (/^https?:/i.test(href)) return href;
+      try {
+        if (siteOf(new URL(anchor.href).hostname) === site) return anchor.href;
+      } catch {}
     }
     return "";
   }
@@ -283,7 +340,7 @@
       name: candidates.find(isName) ?? near.name,
       company: fromLabel(record, COMPANY_LABEL) || firstText(record, COMPANY_SELECTORS) || candidates.find(isRole) || near.role || "",
       phone: phoneIn(record.innerText || record.textContent || "") || clean(hit.phone ?? ""),
-      link: linkFor(record),
+      link: linkFor(record, hit.email),
     };
   }
 
