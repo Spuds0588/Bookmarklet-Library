@@ -1,6 +1,6 @@
 {
   "updated": "2026-12-03",
-  "total": 138,
+  "total": 139,
   "categories": [
     {
       "id": "capture",
@@ -42,7 +42,7 @@
       "emoji": "👀",
       "label": "View",
       "blurb": "Preview, magnify, declutter, picture-in-picture",
-      "count": 23
+      "count": 24
     },
     {
       "id": "games",
@@ -3397,6 +3397,37 @@
       "externalUrl": "",
       "source": "bookmarklets/view/google-meet-instant-call.js",
       "href": "javascript:(()%20%3D%3E%20%7B%0A%20%20%2F%2F%20Meet%20mints%20the%20room%20on%20its%20own%20server%20and%20answers%20%2Fnew%20with%20a%20redirect%20to%0A%20%20%2F%2F%20the%20code%2C%20so%20the%20link%20cannot%20be%20read%20back%20from%20here%3A%20a%20cross-origin%20window's%0A%20%20%2F%2F%20URL%20is%20unreadable%20and%20that%20redirect%20is%20not%20a%20CORS%20response.%20The%20window%20is%0A%20%20%2F%2F%20Google's%20own%20page%20rather%20than%20a%20frame%20or%20a%20document%20we%20draw%2C%20because%0A%20%20%2F%2F%20meet.google.com%20sends%20x-frame-options%3A%20DENY%20and%20an%20about%3Ablank%20window%20would%0A%20%20%2F%2F%20be%20third-party%20to%20Google's%20session.%0A%20%20const%20NEW_MEETING%20%3D%20%22https%3A%2F%2Fmeet.google.com%2Fnew%22%3B%0A%20%20const%20WINDOW_NAME%20%3D%20%22bl-google-meet%22%3B%0A%20%20const%20FEATURES%20%3D%20%22popup%3Dyes%2Cwidth%3D1000%2Cheight%3D760%2Cmenubar%3Dno%2Ctoolbar%3Dno%22%3B%0A%0A%20%20function%20start(win)%20%7B%0A%20%20%20%20let%20popup%20%3D%20null%3B%0A%20%20%20%20try%20%7B%0A%20%20%20%20%20%20popup%20%3D%20win.open(NEW_MEETING%2C%20WINDOW_NAME%2C%20FEATURES)%3B%0A%20%20%20%20%7D%20catch%20%7B%7D%0A%20%20%20%20if%20(popup)%20%7B%0A%20%20%20%20%20%20popup.focus%3F.()%3B%0A%20%20%20%20%20%20return%20%7B%20opened%3A%20true%2C%20url%3A%20NEW_MEETING%20%7D%3B%0A%20%20%20%20%7D%0A%20%20%20%20%2F%2F%20A%20blocked%20pop-up%20cannot%20be%20recovered%20from%20here%2C%20and%20only%20Meet's%20own%20page%0A%20%20%20%20%2F%2F%20can%20create%20the%20room%2C%20so%20the%20address%20is%20the%20whole%20fallback.%0A%20%20%20%20win.prompt(%22Pop-up%20blocked.%20Open%20Google%20Meet%20and%20press%20New%20meeting%3A%22%2C%20NEW_MEETING)%3B%0A%20%20%20%20return%20%7B%20opened%3A%20false%2C%20url%3A%20NEW_MEETING%20%7D%3B%0A%20%20%7D%0A%0A%20%20if%20(globalThis.__BL_TEST__)%20%7B%0A%20%20%20%20globalThis.__BL_TEST__.meet%20%3D%20%7B%20NEW_MEETING%2C%20WINDOW_NAME%2C%20FEATURES%2C%20start%20%7D%3B%0A%20%20%7D%20else%20%7B%0A%20%20%20%20start(globalThis)%3B%0A%20%20%7D%0A%7D)()%3B"
+    },
+    {
+      "slug": "zoom-instant-call",
+      "name": "🎥 1-Click Zoom Meeting",
+      "category": "view",
+      "description": "Start a Zoom room in the browser straight away, without the launcher that asks to open the desktop app.",
+      "tags": [
+        "zoom",
+        "meeting",
+        "video",
+        "call",
+        "room",
+        "instant",
+        "web client"
+      ],
+      "traits": [
+        "network",
+        "web-app",
+        "no-cors",
+        "private-safe"
+      ],
+      "added": "2026-12-03",
+      "featured": false,
+      "testing": false,
+      "author": "",
+      "credit": "",
+      "bytes": 2847,
+      "external": false,
+      "externalUrl": "",
+      "source": "bookmarklets/view/zoom-instant-call.js",
+      "href": "javascript:(()%20%3D%3E%20%7B%0A%20%20%2F%2F%20Zoom's%20own%20shortcut%2C%20zoom.new%2C%20lands%20on%20the%20page%20that%20mints%20a%20fresh%20meeting%2C%0A%20%20%2F%2F%20but%20that%20page%20is%20a%20launcher%3A%20it%20stops%20to%20ask%20whether%20to%20open%20the%20desktop%20app%0A%20%20%2F%2F%20or%20the%20browser%2C%20so%20starting%20a%20call%20costs%20a%20second%20click%20every%20time.%20The%20web%0A%20%20%2F%2F%20client%20has%20its%20own%20start%20route%2C%20app.zoom.us%2Fwc%2F%7Bid%7D%2Fstart%2C%20and%20fromPWA%3D1%0A%20%20%2F%2F%20makes%20it%20run%20in%20the%20browser%20instead%20of%20offering%20the%20launcher%20%E2%80%94%20it%20just%20needs%0A%20%20%2F%2F%20a%20meeting%20id%20up%20front%2C%20and%20the%20one%20id%20Zoom%20gives%20every%20account%20is%20the%0A%20%20%2F%2F%20Personal%20Meeting%20ID.%20That%20id%20is%20the%20only%20thing%20stored%2C%20in%20this%20origin's%0A%20%20%2F%2F%20localStorage%2C%20because%20a%20new%20room's%20id%20is%20minted%20in%20a%20cross-origin%20redirect%0A%20%20%2F%2F%20the%20page%20can%20never%20read%20back.%0A%20%20const%20NEW_MEETING%20%3D%20%22https%3A%2F%2Fzoom.new%22%3B%0A%20%20const%20STORE_KEY%20%3D%20%22bl-zoom-pmi%22%3B%0A%20%20const%20WINDOW_NAME%20%3D%20%22bl-zoom-meeting%22%3B%0A%20%20const%20FEATURES%20%3D%20%22popup%3Dyes%2Cwidth%3D1000%2Cheight%3D760%2Cmenubar%3Dno%2Ctoolbar%3Dno%22%3B%0A%20%20const%20PMI%20%3D%20%2F%5E%5Cd%7B9%2C11%7D%24%2F%3B%0A%0A%20%20const%20windowFor%20%3D%20(pmi)%20%3D%3E%20%60https%3A%2F%2Fapp.zoom.us%2Fwc%2F%24%7Bpmi%7D%2Fstart%3FfromPWA%3D1%60%3B%0A%0A%20%20function%20read(win)%20%7B%0A%20%20%20%20try%20%7B%0A%20%20%20%20%20%20return%20win.localStorage.getItem(STORE_KEY)%3B%0A%20%20%20%20%7D%20catch%20%7B%0A%20%20%20%20%20%20return%20null%3B%0A%20%20%20%20%7D%0A%20%20%7D%0A%0A%20%20function%20write(win%2C%20value)%20%7B%0A%20%20%20%20try%20%7B%0A%20%20%20%20%20%20win.localStorage.setItem(STORE_KEY%2C%20value)%3B%0A%20%20%20%20%7D%20catch%20%7B%7D%0A%20%20%7D%0A%0A%20%20%2F**%0A%20%20%20*%20Returns%20the%20address%20to%20open.%20The%20first%20run%20on%20an%20origin%20asks%20for%20the%0A%20%20%20*%20Personal%20Meeting%20ID%3B%20a%20blank%20answer%20is%20remembered%20as%20%22use%20the%20launcher%20page%0A%20%20%20*%20from%20now%20on%22%20so%20the%20prompt%20does%20not%20come%20back%2C%20while%20a%20dismissed%20or%0A%20%20%20*%20malformed%20answer%20is%20not%20stored%20and%20will%20be%20asked%20again.%0A%20%20%20*%2F%0A%20%20function%20resolve(win)%20%7B%0A%20%20%20%20const%20saved%20%3D%20read(win)%3B%0A%20%20%20%20if%20(saved%20!%3D%3D%20null)%20%7B%0A%20%20%20%20%20%20return%20%7B%20url%3A%20PMI.test(saved)%20%3F%20windowFor(saved)%20%3A%20NEW_MEETING%2C%20asked%3A%20false%20%7D%3B%0A%20%20%20%20%7D%0A%20%20%20%20const%20answer%20%3D%20win.prompt(%0A%20%20%20%20%20%20%22Your%20Zoom%20Personal%20Meeting%20ID%20starts%20the%20room%20straight%20in%20the%20browser%20(10%20or%2011%20digits).%5CnLeave%20it%20blank%20to%20use%20Zoom's%20instant-meeting%20page%20instead.%22%2C%0A%20%20%20%20%20%20%22%22%2C%0A%20%20%20%20)%3B%0A%20%20%20%20if%20(answer%20%3D%3D%3D%20null)%20return%20%7B%20url%3A%20NEW_MEETING%2C%20asked%3A%20true%20%7D%3B%0A%20%20%20%20const%20value%20%3D%20String(answer).trim()%3B%0A%20%20%20%20if%20(PMI.test(value))%20%7B%0A%20%20%20%20%20%20write(win%2C%20value)%3B%0A%20%20%20%20%20%20return%20%7B%20url%3A%20windowFor(value)%2C%20asked%3A%20true%20%7D%3B%0A%20%20%20%20%7D%0A%20%20%20%20if%20(!value)%20%7B%0A%20%20%20%20%20%20write(win%2C%20%22%22)%3B%0A%20%20%20%20%20%20return%20%7B%20url%3A%20NEW_MEETING%2C%20asked%3A%20true%20%7D%3B%0A%20%20%20%20%7D%0A%20%20%20%20return%20%7B%20url%3A%20NEW_MEETING%2C%20asked%3A%20true%20%7D%3B%0A%20%20%7D%0A%0A%20%20function%20start(win)%20%7B%0A%20%20%20%20const%20%7B%20url%20%7D%20%3D%20resolve(win)%3B%0A%20%20%20%20let%20popup%20%3D%20null%3B%0A%20%20%20%20try%20%7B%0A%20%20%20%20%20%20popup%20%3D%20win.open(url%2C%20WINDOW_NAME%2C%20FEATURES)%3B%0A%20%20%20%20%7D%20catch%20%7B%7D%0A%20%20%20%20if%20(popup)%20%7B%0A%20%20%20%20%20%20popup.focus%3F.()%3B%0A%20%20%20%20%20%20return%20%7B%20opened%3A%20true%2C%20url%20%7D%3B%0A%20%20%20%20%7D%0A%20%20%20%20win.prompt(%22Pop-up%20blocked.%20Open%20Zoom's%20web%20client%20at%3A%22%2C%20url)%3B%0A%20%20%20%20return%20%7B%20opened%3A%20false%2C%20url%20%7D%3B%0A%20%20%7D%0A%0A%20%20if%20(globalThis.__BL_TEST__)%20%7B%0A%20%20%20%20globalThis.__BL_TEST__.zoom%20%3D%20%7B%0A%20%20%20%20%20%20NEW_MEETING%2C%0A%20%20%20%20%20%20STORE_KEY%2C%0A%20%20%20%20%20%20WINDOW_NAME%2C%0A%20%20%20%20%20%20FEATURES%2C%0A%20%20%20%20%20%20windowFor%2C%0A%20%20%20%20%20%20resolve%2C%0A%20%20%20%20%20%20start%2C%0A%20%20%20%20%7D%3B%0A%20%20%7D%20else%20%7B%0A%20%20%20%20start(globalThis)%3B%0A%20%20%7D%0A%7D)()%3B"
     },
     {
       "slug": "zoom-web-join",

@@ -498,6 +498,8 @@ const REASONS = {
   // Meet refuses to be framed and mints the room on its own server, so the
   // tool hands the page over rather than drawing anything of its own.
   "google-meet-instant-call": "external",
+  // Zoom mints the room behind its own launcher; there is nothing of ours to draw.
+  "zoom-instant-call": "external",
   "url-anchored-chat": "external",
   "voice-commander": "dialog",
   "citation-link": "clipboard",

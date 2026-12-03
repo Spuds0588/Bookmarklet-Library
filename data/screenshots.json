@@ -514,6 +514,10 @@
       "changed": false,
       "reason": "external"
     },
+    "zoom-instant-call": {
+      "changed": false,
+      "reason": "external"
+    },
     "zoom-web-join": {
       "changed": false,
       "reason": "external"
