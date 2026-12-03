@@ -100,6 +100,7 @@
   }
 
   const CSS = `
+    :host{color-scheme:light dark}
     .wrap { position: fixed; inset: 0; z-index: 2147483647; display: flex; align-items: center; justify-content: center;
       background: rgba(0,0,0,.72); font: 14px/1.5 system-ui, -apple-system, sans-serif; color: #111; }
     .panel { display: flex; flex-direction: column; width: min(540px, 92vw); max-height: 90vh; background: #fbfaf8;
@@ -139,6 +140,18 @@
     .foot .primary:disabled { opacity: .45; cursor: default; }
     .foot .plain { border-color: transparent; text-decoration: underline; padding-inline: 2px; }
     .foot input[type="file"] { display: none; }
+    @media (prefers-color-scheme:dark) {
+      .wrap { color: #f5f5f5; }
+      .panel { background: #121212; border-color: #f5f5f5; box-shadow: 0 24px 60px rgba(0,0,0,.7); }
+      .head, .foot { border-color: #3a3a3a; }
+      .meta, .doc span, .field > label, .hint { color: #a8a8a8; }
+      .close, .foot button, .foot label { border-color: #3a3a3a; color: #f5f5f5; }
+      .doc, .status { border-color: #3a3a3a; background: #1b1b1b; }
+      .field input, .field select { border-color: #3a3a3a; background: #1b1b1b; color: #f5f5f5; }
+      .check { color: #d0d0d0; }
+      .status a { color: #f5f5f5; }
+      .foot .primary { background: #f5f5f5; border-color: #f5f5f5; color: #111; }
+    }
   `;
 
   function findSource() {

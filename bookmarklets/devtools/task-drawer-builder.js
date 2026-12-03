@@ -121,7 +121,7 @@
     const label = LABELS[C.p] || "Tasks";
 
     const CSS = [
-      ":host{all:initial}",
+      ":host{all:initial;color-scheme:light dark}",
       ".drawer{position:absolute;top:0;right:0;bottom:0;display:flex;flex-direction:column;width:min(420px,100vw);border-left:1px solid #111;background:#fbfaf8;color:#111;font:13px/1.45 system-ui,-apple-system,sans-serif;box-shadow:-24px 0 48px rgba(17,17,17,.16);pointer-events:auto;outline:none;transform:translateX(100%);transition:transform 260ms cubic-bezier(.22,.61,.36,1)}",
       '.drawer[data-open="true"]{transform:translateX(0)}',
       "@media (prefers-reduced-motion:reduce){.drawer{transition:none}}",
@@ -143,6 +143,7 @@
       ".note{max-width:38%;font-size:11px;opacity:.6;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
       ".empty{margin:0;padding:14px 12px;opacity:.7}",
       ".foot{margin:0;padding:7px 12px;border-top:1px solid #111;font-size:11px;line-height:1.4;opacity:.7}",
+      "@media (prefers-color-scheme:dark){.drawer{border-color:#3a3a3a;background:#121212;color:#f5f5f5;box-shadow:-24px 0 48px rgba(0,0,0,.5)}.bar,.status,.foot{border-color:#3a3a3a}.row{border-color:#262626}.row a{color:#f5f5f5;border-color:#3a3a3a}.row a:hover{background:#f5f5f5;color:#121212}button{border-color:#3a3a3a;background:#121212;color:#f5f5f5}button:hover{background:#f5f5f5;color:#121212}button[disabled]:hover{background:#121212;color:#f5f5f5}}",
     ].join("\n");
 
     const el = (tag, cls, text) => {
@@ -431,7 +432,7 @@
   }
 
   const CSS = [
-    ":host{all:initial}",
+    ":host{all:initial;color-scheme:light dark}",
     ".drawer{position:absolute;top:0;right:0;bottom:0;display:flex;flex-direction:column;width:min(440px,100vw);border-left:1px solid #111;background:#fbfaf8;color:#111;font:13px/1.45 system-ui,-apple-system,sans-serif;box-shadow:-24px 0 48px rgba(17,17,17,.16);pointer-events:auto;outline:none;transform:translateX(100%);transition:transform 260ms cubic-bezier(.22,.61,.36,1)}",
     '.drawer[data-open="true"]{transform:translateX(0)}',
     "@media (prefers-reduced-motion:reduce){.drawer{transition:none}}",
@@ -453,6 +454,7 @@
     ".status{margin:0;padding:7px 12px;border-bottom:1px solid #111;font-size:12px;opacity:.75}",
     ".status[data-error=true]{opacity:1;font-weight:600}",
     ".foot{margin:0;padding:7px 12px;border-top:1px solid #111;font-size:11px;line-height:1.4;opacity:.7}",
+    "@media (prefers-color-scheme:dark){.drawer{border-color:#3a3a3a;background:#121212;color:#f5f5f5;box-shadow:-24px 0 48px rgba(0,0,0,.5)}.bar,.status,.foot{border-color:#3a3a3a}input,select{color:#f5f5f5;background:#1b1b1b;border-color:#3a3a3a}.out a{border-color:#3a3a3a;background:#1b1b1b;color:#f5f5f5}.warn{border-color:#3a3a3a}button{border-color:#3a3a3a;background:#121212;color:#f5f5f5}button:hover{background:#f5f5f5;color:#121212}button[disabled]:hover{background:#121212;color:#f5f5f5}}",
   ].join("\n");
 
   function openPanel() {

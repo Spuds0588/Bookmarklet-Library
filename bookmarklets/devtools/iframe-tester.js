@@ -19,7 +19,17 @@
   /* 3. Create elements using pure DOM methods (Avoids HTML string injection) */
   var overlay = document.createElement('div');
   overlay.id = 'iframe-tester-modal';
-  
+
+  var scheme = window.matchMedia('(prefers-color-scheme: dark)');
+  var paint = function(){
+    var dark = scheme.matches;
+    overlay.style.colorScheme = dark ? 'dark' : 'light';
+    box.style.background = dark ? '#121212' : '#fff';
+    header.style.background = dark ? '#1b1b1b' : '#eee';
+    header.style.borderBottom = '1px solid ' + (dark ? '#3a3a3a' : '#ccc');
+    title.style.color = dark ? '#f5f5f5' : '#111';
+  };
+
   /* Apply styles directly */
   Object.assign(overlay.style, {
     position: 'fixed', top: '0', left: '0', width: '100vw', height: '100vh',
@@ -51,7 +61,10 @@
   });
   
   /* Attach event listener safely */
-  closeBtn.addEventListener('click', function(){ overlay.remove(); });
+  closeBtn.addEventListener('click', function(){
+    scheme.removeEventListener('change', paint);
+    overlay.remove();
+  });
 
   var iframe = document.createElement('iframe');
   iframe.src = url;
@@ -65,5 +78,7 @@
   box.appendChild(header);
   box.appendChild(iframe);
   overlay.appendChild(box);
+  paint();
+  scheme.addEventListener('change', paint);
   document.body.appendChild(overlay);
 })();})();

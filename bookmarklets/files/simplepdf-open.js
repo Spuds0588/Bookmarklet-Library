@@ -74,7 +74,7 @@
   function toast(message, action) {
     const node = document.createElement("div");
     node.style.cssText =
-      "position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147483647;display:flex;gap:12px;align-items:center;max-width:min(460px,90vw);padding:12px 16px;border:1px solid #111;background:#fbfaf8;color:#111;font:13px/1.45 system-ui,-apple-system,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.25)";
+      "position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147483647;display:flex;gap:12px;align-items:center;max-width:min(460px,90vw);padding:12px 16px;color-scheme:light dark;border:1px solid ButtonText;background:Canvas;color:CanvasText;font:13px/1.45 system-ui,-apple-system,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.25)";
     const text = document.createElement("span");
     text.textContent = message;
     node.appendChild(text);
@@ -83,7 +83,7 @@
       button.type = "button";
       button.textContent = action.label;
       button.style.cssText =
-        "flex:none;padding:6px 10px;border:1px solid #111;background:#111;color:#fbfaf8;font:inherit;cursor:pointer";
+        "flex:none;padding:6px 10px;border:1px solid ButtonText;background:ButtonText;color:Canvas;font:inherit;cursor:pointer";
       button.addEventListener("click", () => {
         node.remove();
         action.run();

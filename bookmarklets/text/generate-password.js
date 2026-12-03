@@ -14,12 +14,13 @@
         toast.textContent = message;
         
         // Style the UI element directly via CSSOM to bypass most strict CSPs
+        const dark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
         Object.assign(toast.style, {
             position: 'fixed',
             bottom: '20px',
             right: '20px',
-            backgroundColor: isError ? '#f44336' : '#4caf50',
-            color: '#ffffff',
+            backgroundColor: isError ? (dark ? '#ff8d8d' : '#b42318') : (dark ? '#7ee2a8' : '#1a7f37'),
+            color: dark ? '#111111' : '#ffffff',
             padding: '12px 24px',
             borderRadius: '8px',
             fontFamily: 'system-ui, -apple-system, sans-serif',

@@ -87,7 +87,7 @@
   }
 
   const CSS = `
-    .wrap { position: fixed; inset: 0; z-index: 2147483647; display: flex; align-items: center; justify-content: center;
+    .wrap { color-scheme: light dark; position: fixed; inset: 0; z-index: 2147483647; display: flex; align-items: center; justify-content: center;
       background: rgba(0,0,0,.72); font: 14px/1.5 system-ui, -apple-system, sans-serif; color: #111; }
     .panel { display: flex; flex-direction: column; width: min(860px, 92vw); height: min(640px, 88vh);
       background: #fbfaf8; border: 1px solid #111; box-shadow: 0 24px 60px rgba(0,0,0,.45); }
@@ -112,6 +112,18 @@
       font: 600 10px/1 ui-monospace, monospace; letter-spacing: .08em; text-transform: uppercase;
       text-decoration: none; cursor: pointer; }
     .foot .primary { background: #111; color: #fbfaf8; }
+    @media (prefers-color-scheme: dark) {
+      .wrap { color: #f5f5f5; }
+      .panel { background: #121212; border-color: #f5f5f5; box-shadow: 0 24px 60px rgba(0,0,0,.7); }
+      .head, .foot { border-color: #3a3a3a; }
+      .meta { color: #a8a8a8; }
+      .close { border-color: #f5f5f5; color: #f5f5f5; }
+      .body { background: #0b0b0b; }
+      .note { color: #c9c9c9; }
+      .note b { color: #f5f5f5; }
+      .foot a, .foot button { border-color: #f5f5f5; color: #f5f5f5; }
+      .foot .primary { background: #f5f5f5; color: #111; }
+    }
   `;
 
   function stylesApply(host) {

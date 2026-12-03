@@ -64,7 +64,7 @@
   };
 
   const CSS = [
-    ":host{all:initial}",
+    ":host{all:initial;color-scheme:light dark}",
     ".drawer{position:absolute;top:0;right:0;bottom:0;display:flex;flex-direction:column;width:min(520px,100vw);border-left:1px solid #111;background:#fbfaf8;color:#111;font:13px/1.4 system-ui,-apple-system,sans-serif;box-shadow:-24px 0 48px rgba(17,17,17,.16);pointer-events:auto;outline:none;transform:translateX(100%);transition:transform 260ms cubic-bezier(.22,.61,.36,1)}",
     '.drawer[data-open="true"]{transform:translateX(0)}',
     "@media (prefers-reduced-motion:reduce){.drawer{transition:none}}",
@@ -80,6 +80,7 @@
     ".stage{flex:1;min-height:0;display:flex}",
     ".stage iframe{flex:1;width:100%;border:0;background:#fff}",
     ".note{margin:0;padding:7px 12px;border-top:1px solid #111;font-size:11px;line-height:1.4;opacity:.7}",
+    "@media (prefers-color-scheme:dark){.drawer{border-color:#3a3a3a;background:#121212;color:#f5f5f5;box-shadow:-24px 0 48px rgba(0,0,0,.5)}.bar,.status,.note{border-color:#3a3a3a}.stage iframe{background:#1b1b1b}button{border-color:#3a3a3a;background:#121212;color:#f5f5f5}button:hover{background:#f5f5f5;color:#121212}button[disabled]:hover{background:#121212;color:#f5f5f5}}",
   ].join("\n");
 
   const EMBED_STYLE = "width:100%;height:100vh;border:0;background:#fff";
@@ -196,7 +197,7 @@
         status.textContent = "The floating window needs a click on Float.";
         return false;
       }
-      win.document.body.style.cssText = "margin:0;height:100vh;background:#fbfaf8";
+      win.document.body.style.cssText = "margin:0;height:100vh;color-scheme:light dark;background:light-dark(#fbfaf8,#121212)";
       const frame = makeFrame(win.document, EMBED_STYLE);
       win.document.body.append(frame);
       win.addEventListener("pagehide", () => {

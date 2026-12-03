@@ -687,6 +687,7 @@
   // files. There is one compression setting, because the job is "as small as
   // this can get without making the words unreadable", not a slider to tune.
   const CSS = `
+    :host{color-scheme:light dark}
     /* No backdrop. The panel floats over the page and lets every pointer event
        outside it reach the page underneath, so a file dragged from the results
        onto the site's own upload box still lands there while this is open. */
@@ -768,6 +769,27 @@
     .foot .primary { background: #111; color: #fbfaf8; }
     .foot button:disabled { opacity: .4; cursor: default; }
     .foot button[hidden] { display: none; }
+    @media (prefers-color-scheme:dark) {
+      .wrap { color: #f5f5f5; }
+      .panel { background: #121212; border-color: #f5f5f5; box-shadow: 0 24px 60px rgba(0,0,0,.7); }
+      .head, .foot { border-color: #3a3a3a; }
+      .close, .add-more, .foot button, .tile-save { border-color: #3a3a3a; color: #f5f5f5; }
+      .drop { border-color: #5a5a5a; background: #1b1b1b; }
+      .drop span, .job-meta, .job-state, .tile-size, .results-head span { color: #a8a8a8; }
+      .drop.over { background: #f5f5f5; color: #111; }
+      .drop.over span { color: #555; }
+      .row input { border-color: #3a3a3a; background: #1b1b1b; color: #f5f5f5; }
+      .range { accent-color: #f5f5f5; }
+      .bar, .status, .results, .jobs { border-color: #3a3a3a; background: #1b1b1b; }
+      .job { border-bottom-color: #2e2e2e; }
+      .job.done .job-state { color: #f5f5f5; }
+      .job-track { background: #2e2e2e; }
+      .job-fill { background: #f5f5f5; }
+      .drag-all, .tile { border-color: #3a3a3a; background: #121212; }
+      .drag-all:active { background: #f5f5f5; color: #111; }
+      .tile-icon { border-color: #3a3a3a; }
+      .foot .primary { background: #f5f5f5; border-color: #f5f5f5; color: #111; }
+    }
   `;
 
   // Sizes are always MB, with decimals below 10 MB: upload limits are quoted

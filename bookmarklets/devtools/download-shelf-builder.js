@@ -129,7 +129,7 @@
     };
 
     const CSS = [
-      ":host{all:initial}",
+      ":host{all:initial;color-scheme:light dark}",
       `.shelf{position:absolute;top:0;right:0;bottom:0;display:flex;flex-direction:column;width:${STAGE};border-left:1px solid #111;background:#fbfaf8;color:#111;font:13px/1.45 system-ui,-apple-system,sans-serif;box-shadow:-18px 0 40px rgba(17,17,17,.14);pointer-events:auto}`,
       ".bar{display:flex;gap:8px;align-items:center;padding:10px 12px;border-bottom:1px solid #111}",
       ".name{min-width:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
@@ -161,6 +161,7 @@
       ".stagenote:not(:empty){display:block}",
       ".foot{margin:0;padding:8px 12px;border-top:1px solid #111;font-size:11px;line-height:1.4;opacity:.7}",
       "@media (prefers-reduced-motion:reduce){*{transition:none!important}}",
+      "@media (prefers-color-scheme:dark){.shelf,.stage{border-color:#3a3a3a;background:#121212;color:#f5f5f5}.bar,.status,.label,.stagebar,.stagenote,.foot{border-color:#3a3a3a}.row{border-color:#262626}.frame{background:#1b1b1b}button,.stagebar a{border-color:#3a3a3a;background:#121212;color:#f5f5f5}button:hover,.stagebar a:hover{background:#f5f5f5;color:#121212}button:focus-visible,a:focus-visible{outline-color:#f5f5f5}}",
     ].join("\n");
 
     const el = (tag, cls, text) => {
@@ -632,7 +633,7 @@
   }
 
   const CSS = [
-    ":host{all:initial}",
+    ":host{all:initial;color-scheme:light dark}",
     ".drawer{position:absolute;top:0;right:0;bottom:0;display:flex;flex-direction:column;width:min(440px,100vw);border-left:1px solid #111;background:#fbfaf8;color:#111;font:13px/1.45 system-ui,-apple-system,sans-serif;box-shadow:-24px 0 48px rgba(17,17,17,.16);pointer-events:auto;outline:none;transform:translateX(100%);transition:transform 260ms cubic-bezier(.22,.61,.36,1)}",
     '.drawer[data-open="true"]{transform:translateX(0)}',
     "@media (prefers-reduced-motion:reduce){.drawer{transition:none}}",
@@ -657,6 +658,7 @@
     ".warn:empty{display:none}",
     ".status{margin:0;padding:7px 12px;border-bottom:1px solid #111;font-size:12px;opacity:.75}",
     ".status[data-error=true]{opacity:1;font-weight:600}",
+    "@media (prefers-color-scheme:dark){.drawer{border-color:#3a3a3a;background:#121212;color:#f5f5f5;box-shadow:-24px 0 48px rgba(0,0,0,.5)}.bar,.status{border-color:#3a3a3a}input,textarea{color:#f5f5f5;background:#1b1b1b;border-color:#3a3a3a}.out a{border-color:#3a3a3a;background:#1b1b1b;color:#f5f5f5}.warn{border-color:#3a3a3a}button{border-color:#3a3a3a;background:#121212;color:#f5f5f5}button:hover{background:#f5f5f5;color:#121212}button[disabled]:hover{background:#121212;color:#f5f5f5}}",
   ].join("\n");
 
   function openPanel() {

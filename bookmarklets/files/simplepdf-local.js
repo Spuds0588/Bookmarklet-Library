@@ -123,7 +123,7 @@
   };
 
   const MODAL_CSS = [
-    ":host{all:initial}",
+    ":host{all:initial;color-scheme:light dark}",
     ".scrim{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(17,17,17,.55)}",
     ".card{display:flex;flex-direction:column;width:min(1040px,100%);height:min(86vh,880px);border:1px solid #111;background:#fbfaf8;color:#111;font:13px/1.4 system-ui,-apple-system,sans-serif;outline:none}",
     ".bar{display:flex;gap:10px;align-items:center;padding:10px 12px;border-bottom:1px solid #111}",
@@ -133,6 +133,7 @@
     "button:hover{background:#111;color:#fbfaf8}",
     ".stage{flex:1;min-height:0;display:flex}",
     ".stage iframe{flex:1;width:100%;border:0;background:#fff}",
+    "@media (prefers-color-scheme:dark){.scrim{background:rgba(0,0,0,.72)}.card{border-color:#f5f5f5;background:#121212;color:#f5f5f5}.bar{border-color:#3a3a3a}button{border-color:#3a3a3a;background:#121212;color:#f5f5f5}button:hover{background:#f5f5f5;color:#111}.stage iframe{background:#121212}}",
   ].join("\n");
 
   const EMBED_STYLE = "width:100%;height:100vh;border:0;background:#fff";
@@ -212,7 +213,7 @@
         // does not have one, so the button is the reliable route.
         return false;
       }
-      win.document.body.style.cssText = "margin:0;height:100vh;background:#fbfaf8";
+      win.document.body.style.cssText = "margin:0;height:100vh;color-scheme:light dark;background:Canvas";
       const frame = makeFrame(win.document, EMBED_STYLE);
       win.document.body.append(frame);
       win.addEventListener("pagehide", () => {
@@ -237,7 +238,7 @@
       const win = window.open("", "simplepdf-local-editor", "popup,width=1000,height=760");
       if (!win) return false;
       win.document.title = `SimplePDF — ${name || "PDF"}`;
-      win.document.body.style.cssText = "margin:0;height:100vh;background:#fbfaf8";
+      win.document.body.style.cssText = "margin:0;height:100vh;color-scheme:light dark;background:Canvas";
       const frame = makeFrame(win.document, EMBED_STYLE);
       win.document.body.append(frame);
       status.textContent = "Loading in a popup…";
@@ -290,7 +291,7 @@
     const node = document.createElement("div");
     node.textContent = message;
     node.style.cssText =
-      "position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147483647;max-width:min(440px,90vw);padding:12px 16px;border:1px solid #111;background:#fbfaf8;color:#111;font:13px/1.45 system-ui,-apple-system,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.25)";
+      "position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147483647;max-width:min(440px,90vw);padding:12px 16px;color-scheme:light dark;border:1px solid ButtonText;background:Canvas;color:CanvasText;font:13px/1.45 system-ui,-apple-system,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.25)";
     (document.body || document.documentElement).appendChild(node);
     setTimeout(() => node.remove(), 4500);
   }

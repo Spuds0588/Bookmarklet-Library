@@ -406,6 +406,7 @@
   /* Panel --------------------------------------------------------------- */
 
   const CSS = `
+    :root, body { color-scheme: light dark; }
     .wrap { position: fixed; inset: 0; z-index: 2147483647; display: flex; align-items: center; justify-content: center;
       background: rgba(0,0,0,.72); font: 14px/1.5 system-ui, -apple-system, sans-serif; color: #111; }
     .panel { display: flex; flex-direction: column; width: min(720px, 94vw); max-height: min(680px, 88vh);
@@ -444,6 +445,21 @@
       font: 600 10px/1 ui-monospace, monospace; letter-spacing: .08em; text-transform: uppercase;
       text-decoration: none; cursor: pointer; }
     .foot { padding: 10px 14px; border-top: 1px solid #111; color: #555; font-size: 11.5px; }
+    @media (prefers-color-scheme:dark) {
+      body { background: #121212 !important; }
+      .wrap { color: #f5f5f5; }
+      .panel { background: #121212; border-color: #f5f5f5; box-shadow: 0 24px 60px rgba(0,0,0,.7); }
+      .head, .foot { border-color: #3a3a3a; }
+      .meta, .drop-hint, .empty, .fmeta, .emeta, .foot { color: #a8a8a8; }
+      .close, .pick { border-color: #3a3a3a; color: #f5f5f5; }
+      .drop { border-color: #5a5a5a; }
+      .drop.over { background: #f5f5f5; color: #111; }
+      .drop.over .drop-hint, .drop.over .pick { color: #555; }
+      .file { border-color: #3a3a3a; }
+      .fname { border-color: #3a3a3a; background: #1b1b1b; }
+      .events li { border-top-color: #2e2e2e; }
+      .add { background: #f5f5f5; border-color: #f5f5f5; color: #111; }
+    }
   `;
 
   let active = null;

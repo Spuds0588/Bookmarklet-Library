@@ -143,6 +143,7 @@
     "button[disabled]:hover{background:#fbfaf8;color:#111}",
     ".hint{margin:0;font-size:11px;opacity:.65}",
     ".warn{margin:0;font-size:11px;border-left:2px solid #111;padding-left:8px;opacity:.8}",
+    "@media (prefers-color-scheme:dark){.card{border-color:#3a3a3a;background:#121212;color:#f5f5f5}.bar{border-color:#3a3a3a}input{color:#f5f5f5;background:#1b1b1b;border-color:#3a3a3a}.out a{border-color:#3a3a3a;background:#1b1b1b;color:#f5f5f5}.warn{border-color:#3a3a3a}button{border-color:#3a3a3a;background:#121212;color:#f5f5f5}button:hover{background:#f5f5f5;color:#121212}button[disabled]:hover{background:#121212;color:#f5f5f5}}",
   ].join("\n");
 
   function openPanel() {
@@ -152,7 +153,7 @@
     const root = host.attachShadow({ mode: "open" });
     const style = document.createElement("style");
     style.textContent = [
-      ":host{all:initial}",
+      ":host{all:initial;color-scheme:light dark}",
       ".scrim{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(17,17,17,.55)}",
       CSS,
     ].join("\n");

@@ -67,6 +67,7 @@
   ];
 
   const CSS = `
+    :host{color-scheme:light dark}
     .wrap { position: fixed; inset: 0; z-index: 2147483647; display: flex; align-items: center; justify-content: center;
       background: rgba(0,0,0,.72); font: 14px/1.5 system-ui, -apple-system, sans-serif; color: #111; }
     .panel { display: flex; flex-direction: column; width: min(480px, 92vw); max-height: 88vh; background: #fbfaf8;
@@ -88,9 +89,19 @@
       font: 600 10px/1 ui-monospace, monospace; letter-spacing: .08em; text-transform: uppercase;
       cursor: pointer; text-align: center; }
     .foot .primary { background: #111; color: #fbfaf8; }
+    @media (prefers-color-scheme:dark) {
+      .wrap { color: #f5f5f5; }
+      .panel { background: #121212; border-color: #f5f5f5; box-shadow: 0 24px 60px rgba(0,0,0,.7); }
+      .head, .foot { border-color: #3a3a3a; }
+      .meta, .hint { color: #a8a8a8; }
+      .close, .foot button { border-color: #3a3a3a; color: #f5f5f5; }
+      .status { background: #1b1b1b; border-color: #3a3a3a; }
+      .foot .primary { background: #f5f5f5; border-color: #f5f5f5; color: #111; }
+    }
   `;
 
   const PICKER_CSS = `
+    :host{color-scheme:light dark}
     .scrim { position: fixed; inset: 0; z-index: 2147483646; background: rgba(16,185,129,.10); cursor: crosshair; }
     .box { position: fixed; z-index: 2147483647; pointer-events: none; border: 2px solid #10b981;
       box-shadow: 0 0 0 9999px rgba(0,0,0,.06); display: none; }
@@ -99,15 +110,23 @@
       color: #fbfaf8; font: 12px/1.4 system-ui, sans-serif; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
     .tip b { font: 600 10px/1 ui-monospace, monospace; letter-spacing: .08em; text-transform: uppercase; }
     .tip em { font-style: normal; color: #b9b3a8; }
+    @media (prefers-color-scheme:dark) {
+      .tip { background: #f5f5f5; color: #111; box-shadow: 0 8px 24px rgba(0,0,0,.6); }
+      .tip em { color: #555; }
+    }
   `;
 
   const TOAST_CSS = `
+    :host{color-scheme:light dark}
     .toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 2147483647;
       display: flex; align-items: center; gap: 10px; max-width: min(560px, 92vw); padding: 9px 13px;
       border: 1px solid #111; background: #fbfaf8; color: #111; font: 12px/1.4 system-ui, sans-serif;
       box-shadow: 0 10px 30px rgba(0,0,0,.28); }
     b { flex: none; font: 600 10px/1 ui-monospace, monospace; letter-spacing: .08em; text-transform: uppercase; }
     span { overflow-wrap: anywhere; }
+    @media (prefers-color-scheme:dark) {
+      .toast { background: #121212; color: #f5f5f5; border-color: #3a3a3a; }
+    }
   `;
 
   // Trusted Types sites (Google AI Studio among them) refuse a string at any
