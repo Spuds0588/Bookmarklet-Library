@@ -67,8 +67,6 @@ export const init = (win = globalThis) => {
   const PDFLib = win.PDFLib;
   const doc = win.document;
   const list = doc.getElementById("list");
-  const empty = doc.getElementById("empty");
-  const summary = doc.getElementById("summary");
   const status = doc.getElementById("status");
   const merge = doc.getElementById("merge");
   const input = doc.getElementById("file");
@@ -89,11 +87,6 @@ export const init = (win = globalThis) => {
   const render = () => {
     list.textContent = "";
     list.hidden = !items.length;
-    empty.hidden = Boolean(items.length);
-    const pages = items.reduce((sum, item) => sum + (item.kind === "pdf" ? item.pages || 0 : 1), 0);
-    summary.textContent = items.length
-      ? `${items.length} file${items.length === 1 ? "" : "s"} · ${pages} page${pages === 1 ? "" : "s"}`
-      : "Nothing added yet";
     merge.disabled = !items.some((item) => !item.error);
     items.forEach((item, index) => {
       const row = doc.createElement("li");
@@ -184,7 +177,7 @@ export const init = (win = globalThis) => {
     }
     render();
     const failed = items.filter((item) => item.error).length;
-    say(failed ? `${failed} file${failed === 1 ? "" : "s"} could not be read.` : `${items.length} ready to merge.`, failed ? "error" : "ok");
+    if (failed) say(`${failed} file${failed === 1 ? "" : "s"} could not be read.`, "error");
   };
 
   const run = async () => {
@@ -251,13 +244,7 @@ export const init = (win = globalThis) => {
   drop.addEventListener("drop", (event) => {
     addFiles(event.dataTransfer?.files || []).catch(() => {});
   });
-  doc.getElementById("clear").addEventListener("click", () => {
-    for (const item of items) if (item.url) win.URL.revokeObjectURL(item.url);
-    items.splice(0, items.length);
-    render();
-    say("Cleared the list.");
-  });
-  merge.addEventListener("click", () => run());
+  doc.getElementById("merge").addEventListener("click", () => run());
 
   render();
 };
