@@ -104,6 +104,10 @@
       "changed": true,
       "steps": 2
     },
+    "clip-shelf": {
+      "changed": false,
+      "reason": "external"
+    },
     "scratchpad": {
       "file": "screenshots/scratchpad.png",
       "changed": true,
@@ -278,6 +282,10 @@
       "changed": true,
       "steps": 2
     },
+    "table-to-excel": {
+      "changed": false,
+      "reason": "download"
+    },
     "simplepdf-local": {
       "changed": false,
       "reason": "external"
@@ -369,6 +377,10 @@
       "file": "screenshots/save-html-snippet.png",
       "changed": true
     },
+    "pdf-merge": {
+      "changed": false,
+      "reason": "external"
+    },
     "send-to-docusign": {
       "file": "screenshots/send-to-docusign.png",
       "changed": true
@@ -377,6 +389,11 @@
       "file": "screenshots/iframe-to-tab.png",
       "changed": true,
       "popup": true
+    },
+    "form-from-text": {
+      "file": "screenshots/form-from-text.png",
+      "changed": true,
+      "steps": 2
     },
     "record-actions": {
       "file": "screenshots/record-actions.png",
@@ -557,6 +574,10 @@
       "file": "screenshots/preview-downloads.png",
       "changed": true,
       "steps": 3
+    },
+    "allow-paste": {
+      "changed": false,
+      "reason": "no-effect"
     },
     "kill-sticky-headers": {
       "file": "screenshots/kill-sticky-headers.png",

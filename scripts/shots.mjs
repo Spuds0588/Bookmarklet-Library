@@ -53,6 +53,11 @@ const STEPS = {
   "record-actions": [{ click: 'a[href="#faq"]' }, { wait: 400 }],
   // The table picker opens a panel only after a real table is clicked.
   "table-to-csv": [{ script: 'document.querySelector("table").scrollIntoView({ block: "center" })' }, { click: "table" }, { wait: 500 }],
+  // The panel reviews a pasted block before it fills anything, so type one in.
+  "form-from-text": [
+    { script: 'const r=document.getElementById("bl-form-list-host").shadowRoot; const a=r.querySelector("#fill-text"); a.value="Region: Field tests\\nContact: dana@northwind.example\\nNotes: Handoff written by the night crew."; a.dispatchEvent(new Event("input"));' },
+    { wait: 400 },
+  ],
   // Put the spotlight on the headline instead of the browser's default centre.
   "presenter-spotlight": [{ script: 'document.dispatchEvent(new MouseEvent("mousemove", { clientX: 600, clientY: 240, bubbles: true }))' }, { wait: 350 }],
   // Fill a real term, apply it, then close the panel so the masked page is visible.
@@ -541,6 +546,14 @@ const REASONS = {
   "video-speeder": "no-effect",
   "enable-right-click": "no-effect",
   "image-alt-text": "no-effect",
+  // It only clears paste blockers, so the page looks the same afterwards.
+  "allow-paste": "no-effect",
+  // The merge runs in our own window and ends with a file on disk.
+  "pdf-merge": "external",
+  // The workbook is a download, so the page keeps the table it started with.
+  "table-to-excel": "download",
+  // The snippet lands in our shelf window; the page underneath is untouched.
+  "clip-shelf": "external",
 };
 
 // A floating player is its own window rather than part of the page surface, so

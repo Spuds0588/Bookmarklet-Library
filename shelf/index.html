@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Clip Shelf · Bookmarklet Library</title>
+    <style>
+      :root {
+        --bg: #fbfaf8;
+        --fg: #111;
+        --muted: #666;
+        --line: #d5d3ce;
+        --soft: #f1efea;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #121212;
+          --fg: #f3f1ec;
+          --muted: #a3a09a;
+          --line: #333;
+          --soft: #1c1c1c;
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--fg);
+        font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      main { max-width: 980px; margin: 0 auto; padding: 32px 20px 64px; }
+      header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--line); padding-bottom: 16px; }
+      h1 { margin: 0; font-size: 26px; letter-spacing: -0.01em; }
+      .kicker { margin: 0 0 6px; font: 10px/1.3 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); }
+      .lede { margin: 8px 0 0; max-width: 62ch; color: var(--muted); font-size: 13px; }
+      .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 18px 0 14px; }
+      input[type="search"], button { font: inherit; }
+      input[type="search"] {
+        flex: 1 1 240px; min-width: 0; padding: 9px 11px;
+        border: 1px solid var(--line); background: transparent; color: inherit;
+        font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      }
+      input[type="search"]:focus-visible, button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+      button {
+        padding: 9px 12px; border: 1px solid var(--line); background: transparent; color: inherit;
+        font-size: 12px; font-weight: 600; cursor: pointer;
+      }
+      button:hover { border-color: currentColor; }
+      button:disabled { opacity: 0.45; cursor: not-allowed; }
+      button.primary { background: var(--fg); border-color: var(--fg); color: var(--bg); }
+      .meta { font: 10px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+      .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+      .card { border: 1px solid var(--line); background: var(--soft); display: flex; flex-direction: column; min-height: 132px; }
+      .card header { display: block; border-bottom: 1px solid var(--line); padding: 10px 12px; }
+      .card h2 { margin: 0; font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .card .meta { margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .card pre {
+        margin: 0; padding: 10px 12px; flex: 1; max-height: 190px; overflow: auto;
+        font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        white-space: pre-wrap; overflow-wrap: anywhere;
+      }
+      .card footer { display: flex; gap: 6px; justify-content: flex-end; padding: 8px 10px; border-top: 1px solid var(--line); }
+      .card footer button { padding: 6px 9px; font-size: 11px; }
+      .empty { border: 1px dashed var(--line); padding: 28px 20px; color: var(--muted); font-size: 13px; }
+      .empty b { color: var(--fg); }
+      #toast { margin: 0 0 12px; min-height: 18px; font-size: 12px; color: var(--muted); }
+      #toast[data-kind="ok"] { color: var(--fg); }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div>
+          <p class="kicker">Bookmarklet Library</p>
+          <h1>Clip Shelf</h1>
+          <p class="lede">
+            Click 🗂️ Clip Shelf on any page to send the selection here. Everything stays in this browser's storage for this page — nothing is uploaded, and a second copy of the same text moves the existing card to the top.
+          </p>
+        </div>
+        <p class="meta" id="count">0 items</p>
+      </header>
+
+      <div class="bar">
+        <input type="search" id="search" placeholder="Search the shelf" aria-label="Search the shelf" autocomplete="off" />
+        <button type="button" id="from-clipboard">Add from clipboard</button>
+        <button type="button" id="clear">Clear shelf</button>
+      </div>
+      <p id="toast" role="status" aria-live="polite"></p>
+
+      <div class="grid" id="grid"></div>
+      <div class="empty" id="empty" hidden>
+        <b>The shelf is empty.</b> Select something on a page and click 🗂️ Clip Shelf, or use <b>Add from clipboard</b> here.
+      </div>
+    </main>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>
