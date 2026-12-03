@@ -540,7 +540,6 @@ const REASONS = {
   "force-scroll": "no-effect",
   "grab-text": "clipboard",
   "record-tab": "display",
-  "extract-emails": "dialog",
   "hex-eyedropper": "dialog",
   "redactor": "no-effect",
   "video-speeder": "no-effect",

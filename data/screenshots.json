@@ -66,8 +66,8 @@
       "reason": "download"
     },
     "extract-emails": {
-      "changed": false,
-      "reason": "dialog"
+      "file": "screenshots/extract-emails.png",
+      "changed": true
     },
     "mailto-outlook": {
       "changed": false,
