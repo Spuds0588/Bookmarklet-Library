@@ -1,7 +1,7 @@
 {
   "width": 1200,
   "height": 750,
-  "generated": "2026-11-06",
+  "generated": "2026-12-03",
   "tools": {
     "record-audio": {
       "file": "screenshots/record-audio.png",
@@ -213,6 +213,11 @@
       "file": "screenshots/word-to-txt.png",
       "changed": true,
       "steps": 3
+    },
+    "ics-to-google-calendar": {
+      "file": "screenshots/ics-to-google-calendar.png",
+      "changed": true,
+      "steps": 2
     },
     "csv-to-excel": {
       "file": "screenshots/csv-to-excel.png",

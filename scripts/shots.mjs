@@ -284,6 +284,39 @@ const STEPS = {
   // stubs one from a canvas holding a real QR code, then the drag exercises the
   // same selection UI a person uses.
   "scan-qr": [{ wait: 1200 }, { drag: [430, 205, 770, 545] }, { wait: 900 }],
+  // The panel opens as a drop zone; the capture should show what one real
+  // calendar file turns into, which is also the parser and the link rows.
+  "ics-to-google-calendar": [
+    {
+      script: `(() => {
+        const root = document.getElementById("bl-ics-host").shadowRoot;
+        const ics = [
+          "BEGIN:VCALENDAR",
+          "VERSION:2.0",
+          "BEGIN:VEVENT",
+          "SUMMARY:Field team check-in",
+          "DTSTART;TZID=America/New_York:20261204T090000",
+          "DTEND;TZID=America/New_York:20261204T093000",
+          "LOCATION:Room 4, Building B",
+          "DESCRIPTION:Bring the week's route sheet.",
+          "END:VEVENT",
+          "BEGIN:VEVENT",
+          "SUMMARY:Handoff review",
+          "DTSTART;VALUE=DATE:20261207",
+          "DTEND;VALUE=DATE:20261208",
+          "END:VEVENT",
+          "END:VCALENDAR",
+        ].join("\\r\\n");
+        const data = new DataTransfer();
+        data.items.add(new File([ics], "northwind-invites.ics", { type: "text/calendar" }));
+        root.querySelector(".drop").dispatchEvent(
+          new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: data }),
+        );
+        return true;
+      })()`,
+    },
+    { wait: 700 },
+  ],
 };
 
 /* Office converters are filled through their real hidden picker, then run so
