@@ -495,6 +495,9 @@ const REASONS = {
   "mailto-outlook": "external",
   "zoom-web-join": "external",
   "jitsi-instant-call": "external",
+  // Meet refuses to be framed and mints the room on its own server, so the
+  // tool hands the page over rather than drawing anything of its own.
+  "google-meet-instant-call": "external",
   "url-anchored-chat": "external",
   "voice-commander": "dialog",
   "citation-link": "clipboard",

@@ -113,6 +113,8 @@ The PDF writer uses the Helvetica family, Latin-1 text, the DOCX page size and m
 
 **📹 1-Click Jitsi Meeting** makes a random room on `meet.jit.si`, copies the join link and opens a 640×480 pop-up. It needs no account; if the browser blocks the pop-up, the link is offered in a prompt instead.
 
+**🎥 1-Click Google Meet** opens `meet.google.com/new` in a 1000×760 pop-up, and Meet creates the room under the Google session the browser already has. The code is minted by Google in a redirect the page cannot read, so no link is copied here: Meet's own **Copy joining info** puts it on the clipboard. Google sends `x-frame-options: DENY`, so there is no embedded or floating window offered.
+
 **🔒 URL-Anchored Secret Chat** hashes the page's origin and path into a room name and opens the hosted [chat.html](chat.html) page. The page uses PeerJS and WebRTC, picks a host when the room is empty, and relays messages through that host. Anyone who knows the page URL can derive the room; the name is a rendezvous key, not a password. Messages are ephemeral and the hosted page is `noindex`. It needs a network connection to the public PeerJS broker and CDN; there is no server of ours.
 
 **🎙️ Voice Macro Commander** uses the browser's speech recognition for `scroll down`, `scroll up`, `top`, `bottom`, `submit`, `clear`, `refresh` and `stop`. It needs a microphone permission and a browser that provides `SpeechRecognition` (Chrome and Edge do; Firefox and Safari do not). The badge can be paused or closed.

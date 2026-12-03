@@ -510,6 +510,10 @@
       "changed": false,
       "reason": "dialog"
     },
+    "google-meet-instant-call": {
+      "changed": false,
+      "reason": "external"
+    },
     "zoom-web-join": {
       "changed": false,
       "reason": "external"
