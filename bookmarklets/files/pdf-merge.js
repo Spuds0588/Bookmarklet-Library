@@ -1,7 +1,7 @@
 /**
  * @name 🧷 Merge PDFs & Photos
  * @category files
- * @description Combine PDFs, scans and phone photos into one PDF: a panel on the page by default, then a floating window, then a popup.
+ * @description Combine PDFs, scans and phone photos into one PDF: a panel on the page, or its own popup when the page blocks one.
  * @tags pdf, merge, combine, images, photos, scan, private
  * @traits network, web-app, no-cors
  * @added 2026-12-03
@@ -11,8 +11,7 @@
   // The merge itself runs on the hosted page: it carries the PDF engine, and a
   // page the tool owns can be framed where a third-party editor cannot.
   const DEFAULT_MERGE = "https://spuds0588.github.io/Bookmarklet-Library/pdf-merge/";
-  const SURFACES = ["iframe", "float", "popup"];
-  const PIP_OPTIONS = { width: 800, height: 760 };
+  const SURFACES = ["iframe", "popup"];
   // A page whose CSP forbids frame-src fails silently, so the panel attempt
   // gives up early enough to leave time for a surface the user can see.
   const FRAME_MS = 7000;
@@ -35,12 +34,9 @@
     return url.href;
   })();
 
-  const fallbackOrder = (caps = {}) => {
-    const order = [];
-    if (caps.documentPictureInPicture) order.push("float");
-    if (caps.open !== false) order.push("popup");
-    return order;
-  };
+  // The popup is the only other surface: it is the one window the user can keep
+  // beside the page while they gather files.
+  const fallbackOrder = (caps = {}) => (caps.open === false ? [] : ["popup"]);
 
   const el = (doc, tag, cls, text) => {
     const node = doc.createElement(tag);
@@ -79,19 +75,16 @@
     const bar = el(document, "div", "bar");
     const label = el(document, "span", "name", "Merge PDFs & Photos");
     const status = el(document, "span", "status", "Opening…");
-    // Window glyphs rather than words: ⧉ floats, ↗ opens a popup, × closes.
-    const floatButton = el(document, "button", "icon", "⧉");
-    floatButton.title = "Float in a window";
-    floatButton.setAttribute("aria-label", "Float in a window");
+    // Window glyphs rather than words: ↗ opens the popup, × closes the panel.
     const popupButton = el(document, "button", "icon", "↗");
     popupButton.title = "Open in a popup";
     popupButton.setAttribute("aria-label", "Open in a popup");
     const closeButton = el(document, "button", "icon", "×");
     closeButton.title = "Close";
     closeButton.setAttribute("aria-label", "Close");
-    for (const button of [floatButton, popupButton, closeButton]) button.type = "button";
+    for (const button of [popupButton, closeButton]) button.type = "button";
     const stage = el(document, "div", "stage");
-    bar.append(label, status, floatButton, popupButton, closeButton);
+    bar.append(label, status, popupButton, closeButton);
     card.append(bar, stage);
     scrim.append(card);
     root.append(style, scrim);
@@ -104,79 +97,51 @@
     frame.style.cssText = "flex:1;width:100%;border:0;background:#fff";
     stage.append(frame);
 
-    let owned = null;
-    let watching = null;
+    let popup = null; // the window we opened, so Escape inside it can close it
+    let source = frame.contentWindow; // the window allowed to talk to the panel
+    let closed = false;
+
     const closeAll = () => {
-      if (watching) {
-        watching.removeEventListener("message", onMessage);
-        watching.removeEventListener("pagehide", onGone);
-        watching = null;
-      }
+      if (closed) return;
+      closed = true;
+      window.removeEventListener("message", onMessage);
+      window.removeEventListener("pagehide", closeAll);
       host.remove();
-      if (owned) {
-        try { owned.close(); } catch {}
-        owned = null;
+      if (popup) {
+        try { popup.close(); } catch {}
+        popup = null;
       }
     };
 
     // The page says when it is really up, and asks to be closed when Escape is
     // pressed inside it, because a key event never crosses a frame boundary.
+    // Both the frame and the popup post to this window, so one listener serves
+    // whichever surface is up.
     const onMessage = (event) => {
       if (event.origin !== ORIGIN) return;
+      if (source && event.source && event.source !== source) return;
       const type = event.data?.type;
       if (type === "merge:ready") status.textContent = "Drop files in the panel.";
       if (type === "merge:close") closeAll();
     };
-    const onGone = () => closeAll();
+    window.addEventListener("message", onMessage);
+    // Our own page going away takes the panel (and any popup) with it. This
+    // listens to this window, not the frame: a frame fires pagehide when it
+    // swaps its first about:blank document for the real page.
+    window.addEventListener("pagehide", closeAll);
 
-    const watch = (win, source, limit) => {
-      if (watching) {
-        watching.removeEventListener("message", onMessage);
-        watching.removeEventListener("pagehide", onGone);
-      }
-      watching = win;
-      win.addEventListener("message", onMessage);
-      win.addEventListener("pagehide", onGone);
-      return new Promise((resolve) => {
+    const waitReady = (win, limit) =>
+      new Promise((resolve) => {
         const timer = setTimeout(() => resolve(false), limit);
         const test = (event) => {
           if (event.origin !== ORIGIN || event.data?.type !== "merge:ready") return;
-          if (source && event.source && event.source !== source) return;
+          if (win && event.source && event.source !== win) return;
           clearTimeout(timer);
-          win.removeEventListener("message", test);
+          window.removeEventListener("message", test);
           resolve(true);
         };
-        win.addEventListener("message", test);
+        window.addEventListener("message", test);
       });
-    };
-
-    const tryFloat = async () => {
-      const pip = window.documentPictureInPicture;
-      if (!pip || typeof pip.requestWindow !== "function") {
-        status.textContent = "This browser has no floating window.";
-        return false;
-      }
-      let win;
-      try {
-        win = await pip.requestWindow(PIP_OPTIONS);
-      } catch {
-        // Document PiP needs a live gesture, which a timeout-driven fallback
-        // does not have; Float is also a button for that reason.
-        return false;
-      }
-      owned = win;
-      win.document.body.style.cssText = "margin:0;height:100vh;background:#fbfaf8";
-      const pipFrame = document.createElement("iframe");
-      pipFrame.src = PANEL;
-      pipFrame.style.cssText = "width:100%;height:100vh;border:0;background:#fff";
-      win.document.body.append(pipFrame);
-      status.textContent = "Loading in a floating window…";
-      if (await watch(win, pipFrame.contentWindow, READY_MS)) return true;
-      status.textContent = "The floating window could not load the page.";
-      try { win.close(); } catch {}
-      owned = null;
-      return false;
-    };
 
     const tryPopup = async () => {
       const win = window.open(PANEL, "bl-pdf-merge", "popup,width=800,height=760");
@@ -184,16 +149,15 @@
         status.textContent = "This page blocked the popup.";
         return false;
       }
+      popup = win;
+      source = win;
+      // The popup takes over the work, so the panel goes: a card left behind
+      // would be a second, dead copy of the same tool on the page.
+      host.remove();
       status.textContent = "Loading in a popup…";
-      const ok = await watch(win, win, READY_MS);
-      if (!ok) status.textContent = "The popup could not load the page.";
-      return ok;
+      return waitReady(win, READY_MS);
     };
 
-    floatButton.addEventListener("click", () => {
-      floatButton.disabled = true;
-      tryFloat().finally(() => { floatButton.disabled = false; });
-    });
     popupButton.addEventListener("click", () => {
       popupButton.disabled = true;
       tryPopup().finally(() => { popupButton.disabled = false; });
@@ -207,19 +171,15 @@
     });
 
     (async () => {
-      if (await watch(window, frame.contentWindow, FRAME_MS)) return;
-      status.textContent = "This page blocks the panel — try ⧉ or ↗.";
-      const order = fallbackOrder({
-        documentPictureInPicture: Boolean(window.documentPictureInPicture),
-        open: typeof window.open === "function",
-      });
+      if (await waitReady(frame.contentWindow, FRAME_MS)) return;
+      status.textContent = "This page blocks the panel — click ↗ for a popup.";
+      const order = fallbackOrder({ open: typeof window.open === "function" });
       for (const surface of order) {
-        if (surface === "float" && (await tryFloat())) return;
         if (surface === "popup" && (await tryPopup())) return;
       }
     })();
 
-    return { host, closeAll, status, tryFloat, tryPopup };
+    return { host, closeAll, status, tryPopup };
   }
 
   if (globalThis.__BL_TEST__) {

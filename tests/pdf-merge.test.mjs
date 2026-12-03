@@ -65,14 +65,22 @@ test("the panel is our page with its own title suppressed", () => {
   assert.equal(api.EMBED, "https://spuds0588.github.io/Bookmarklet-Library/pdf-merge/");
   assert.equal(api.PANEL, "https://spuds0588.github.io/Bookmarklet-Library/pdf-merge/?embed=1");
   assert.equal(api.ORIGIN, "https://spuds0588.github.io");
-  assert.deepEqual(api.SURFACES, ["iframe", "float", "popup"], "modal first, then the two fallbacks");
+  assert.deepEqual(api.SURFACES, ["iframe", "popup"], "the panel on the page, with a popup as the way out");
 });
 
-test("the fallbacks follow what the browser offers", () => {
+test("the popup is the only fallback", () => {
   const api = loadBookmarklet();
-  assert.deepEqual(api.fallbackOrder({ documentPictureInPicture: true, open: true }), ["float", "popup"]);
-  assert.deepEqual(api.fallbackOrder({ documentPictureInPicture: false, open: true }), ["popup"]);
-  assert.deepEqual(api.fallbackOrder({ documentPictureInPicture: true, open: false }), ["float"]);
+  assert.deepEqual(api.fallbackOrder({ open: true }), ["popup"]);
+  assert.deepEqual(api.fallbackOrder({ open: false }), []);
+  assert.doesNotMatch(bookmarklet, /documentPictureInPicture/, "no floating-window path remains");
+});
+
+test("the popup takes the panel's place instead of sitting beside it", () => {
+  assert.match(
+    bookmarklet,
+    /popup = win;[\s\S]{0,300}host\.remove\(\)/,
+    "the modal is destroyed as soon as the popup exists",
+  );
 });
 
 test("the test override moves the panel to a local server", () => {
@@ -87,6 +95,7 @@ test("the page announces itself and asks the panel to close on Escape", async ()
   const app = await readFile(path.join(root, "pdf-merge", "app.js"), "utf8");
   assert.match(app, /type: "merge:ready"/);
   assert.match(app, /type: "merge:close"/);
+  assert.match(app, /win\.close\(\)/, "in the popup, Escape closes the window itself");
   assert.match(app, /dataset\.embed/);
 });
 
