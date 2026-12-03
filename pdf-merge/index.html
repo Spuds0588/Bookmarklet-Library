@@ -35,6 +35,11 @@
       }
       main { max-width: 720px; margin: 0 auto; padding: 28px 20px 48px; }
       h1 { margin: 0 0 18px; font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
+      /* In the tool's panel the launcher already names the tool, so the page
+         drops its own title and the margin that keeps it off the bar. */
+      html[data-embed] main { padding: 0 16px 16px; }
+      html[data-embed] h1 { display: none; }
+      html[data-embed] .drop { margin-top: 0; }
       .drop {
         display: block; border: 1px dashed var(--line); background: var(--soft);
         padding: 40px 20px; text-align: center; cursor: pointer;

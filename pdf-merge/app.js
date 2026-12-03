@@ -247,6 +247,30 @@ export const init = (win = globalThis) => {
   doc.getElementById("merge").addEventListener("click", () => run());
 
   render();
+
+  // Opened in the tool's panel, a floating window or the popup: the launcher
+  // only settles on a surface once this page says it is really up.
+  if (/[?&]embed=1\b/.test(win.location.search)) doc.documentElement.dataset.embed = "1";
+  const announce = () => {
+    for (const target of [win.parent, win.opener]) {
+      if (!target || target === win) continue;
+      try { target.postMessage({ type: "merge:ready" }, "*"); } catch {}
+    }
+  };
+  announce();
+  win.addEventListener("load", announce, { once: true });
+
+  // Escape closes the surface this page is in. Inside the panel that means
+  // asking the launcher, because a key event does not cross the frame boundary.
+  win.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    if (win.parent !== win) {
+      try { win.parent.postMessage({ type: "merge:close" }, "*"); } catch {}
+      return;
+    }
+    win.close();
+  });
 };
 
 if (typeof document !== "undefined" && document.getElementById("list")) init(globalThis);

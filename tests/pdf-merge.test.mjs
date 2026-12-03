@@ -50,19 +50,44 @@ test("a row says what it contributes", () => {
   assert.equal(pagesLabel({ kind: "pdf", error: "could not be read (encrypted or damaged)" }), "could not be read (encrypted or damaged)");
 });
 
-test("the bookmarklet opens the hosted page and honours the test override", async () => {
-  const source = await readFile(path.join(root, "bookmarklets", "files", "pdf-merge.js"), "utf8");
-  globalThis.location = { href: "https://portal.example/loan/123" };
+const bookmarklet = await readFile(path.join(root, "bookmarklets", "files", "pdf-merge.js"), "utf8");
+
+const loadBookmarklet = () => {
   globalThis.__BL_TEST__ = {};
-  new Function(source)();
-  assert.equal(globalThis.__BL_TEST__.pdfMerge.target, "https://spuds0588.github.io/Bookmarklet-Library/pdf-merge/");
-  globalThis.__BL_PDF_MERGE_BASE__ = "http://127.0.0.1:4173/pdf-merge/";
-  globalThis.__BL_TEST__ = {};
-  new Function(source)();
-  assert.equal(globalThis.__BL_TEST__.pdfMerge.target, "http://127.0.0.1:4173/pdf-merge/");
+  new Function(bookmarklet)();
+  const api = globalThis.__BL_TEST__.pdfMerge;
   delete globalThis.__BL_TEST__;
-  delete globalThis.location;
+  return api;
+};
+
+test("the panel is our page with its own title suppressed", () => {
+  const api = loadBookmarklet();
+  assert.equal(api.EMBED, "https://spuds0588.github.io/Bookmarklet-Library/pdf-merge/");
+  assert.equal(api.PANEL, "https://spuds0588.github.io/Bookmarklet-Library/pdf-merge/?embed=1");
+  assert.equal(api.ORIGIN, "https://spuds0588.github.io");
+  assert.deepEqual(api.SURFACES, ["iframe", "float", "popup"], "modal first, then the two fallbacks");
+});
+
+test("the fallbacks follow what the browser offers", () => {
+  const api = loadBookmarklet();
+  assert.deepEqual(api.fallbackOrder({ documentPictureInPicture: true, open: true }), ["float", "popup"]);
+  assert.deepEqual(api.fallbackOrder({ documentPictureInPicture: false, open: true }), ["popup"]);
+  assert.deepEqual(api.fallbackOrder({ documentPictureInPicture: true, open: false }), ["float"]);
+});
+
+test("the test override moves the panel to a local server", () => {
+  globalThis.__BL_PDF_MERGE_BASE__ = "http://127.0.0.1:4173/pdf-merge/";
+  const api = loadBookmarklet();
+  assert.equal(api.PANEL, "http://127.0.0.1:4173/pdf-merge/?embed=1");
+  assert.equal(api.ORIGIN, "http://127.0.0.1:4173");
   delete globalThis.__BL_PDF_MERGE_BASE__;
+});
+
+test("the page announces itself and asks the panel to close on Escape", async () => {
+  const app = await readFile(path.join(root, "pdf-merge", "app.js"), "utf8");
+  assert.match(app, /type: "merge:ready"/);
+  assert.match(app, /type: "merge:close"/);
+  assert.match(app, /dataset\.embed/);
 });
 
 test("the page ships the engine, its licence and a noindex directive", async () => {
