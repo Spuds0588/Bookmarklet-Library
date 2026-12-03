@@ -257,6 +257,11 @@
       "changed": false,
       "reason": "external"
     },
+    "unzip-to-page": {
+      "file": "screenshots/unzip-to-page.png",
+      "changed": true,
+      "steps": 2
+    },
     "simplepdf-local": {
       "changed": false,
       "reason": "external"

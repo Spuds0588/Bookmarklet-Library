@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Attach targets</title>
+    <style>
+      body { font: 14px/1.5 system-ui, sans-serif; margin: 0; padding: 24px; }
+      h1 { font-size: 18px; }
+      .zone { border: 2px dashed #888; padding: 48px; margin: 16px 0; text-align: center; }
+      .hide { display: none; }
+      .row { display: flex; gap: 12px; align-items: center; }
+    </style>
+  </head>
+  <body>
+    <!-- One page per upload pattern. scripts check the bookmarklet against each
+         of these, so the markup here is deliberately shaped like the real ones:
+         react-dropzone keeps a hidden input, some apps only listen for drops on
+         the body, and a few read dataTransfer.items instead of files. -->
+    <h1 id="title">Attach targets</h1>
+    <div id="case"></div>
+    <script>
+      const mode = new URLSearchParams(location.search).get("mode") || "plain";
+      document.getElementById("title").textContent = `Attach target: ${mode}`;
+      window.__got = [];
+      const record = (how, files) =>
+        window.__got.push({ how, names: [...(files || [])].map((file) => file.name) });
+      const box = document.getElementById("case");
+      const addInput = (id, attributes) => {
+        const input = document.createElement("input");
+        input.type = "file";
+        input.id = id;
+        Object.assign(input, attributes || {});
+        box.append(input);
+        return input;
+      };
+      const watch = (element, how) => {
+        element.addEventListener("change", () => record(how, element.files));
+        element.addEventListener("input", () => record(`${how}:input`, element.files));
+      };
+      const addZone = (id) => {
+        const zone = document.createElement("div");
+        zone.className = "zone";
+        zone.id = id;
+        zone.textContent = "Drop files here";
+        box.append(zone);
+        return zone;
+      };
+      const wireDrop = (element, how, read) => {
+        for (const type of ["dragenter", "dragover", "drop"]) {
+          element.addEventListener(type, (event) => {
+            event.preventDefault();
+            if (type === "drop") record(how, read(event.dataTransfer));
+          });
+        }
+      };
+
+      if (mode === "plain") {
+        watch(addInput("target", { multiple: true }), "input:change");
+      } else if (mode === "single") {
+        watch(addInput("target", { multiple: false }), "input:change");
+      } else if (mode === "hidden") {
+        const label = document.createElement("label");
+        label.className = "row";
+        label.textContent = "Attach a file ";
+        const input = document.createElement("input");
+        input.type = "file";
+        input.id = "target";
+        input.multiple = true;
+        input.className = "hide";
+        label.append(input);
+        box.append(label);
+        watch(input, "hidden-input:change");
+      } else if (mode === "dropzone") {
+        const input = addInput("target", { multiple: true, className: "hide" });
+        watch(input, "hidden-input:change");
+        wireDrop(addZone("zone"), "zone:drop", (data) => [...data.files]);
+      } else if (mode === "zoneonly") {
+        wireDrop(addZone("target"), "zone:drop", (data) => [...data.files]);
+      } else if (mode === "items") {
+        wireDrop(addZone("target"), "zone:items", (data) =>
+          [...data.items].map((item) => item.getAsFile()).filter(Boolean),
+        );
+      } else if (mode === "body") {
+        wireDrop(document.body, "body:drop", (data) => [...data.files]);
+        addZone("target");
+      } else if (mode === "two") {
+        watch(addInput("avatar", { multiple: false }), "avatar:change");
+        watch(addInput("attachments", { multiple: true }), "attachments:change");
+      } else if (mode === "textonly") {
+        wireDrop(addZone("target"), "zone:uri", (data) =>
+          (data.getData("text/uri-list") || "").split(/\r?\n/).filter(Boolean).map((url) => ({ name: url })),
+        );
+      }
+    </script>
+  </body>
+</html>

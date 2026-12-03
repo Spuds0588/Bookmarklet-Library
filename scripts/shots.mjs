@@ -302,6 +302,26 @@ const STEPS = {
     },
     { wait: 400 },
   ],
+  // The panel's own hidden picker takes the sample ZIP, so the capture shows
+  // the extracted rows and the attach button instead of an empty drop zone.
+  "unzip-to-page": [
+    {
+      script: `(async () => {
+        const root = document.getElementById("bl-unzip-to-page-host")?.shadowRoot;
+        if (!root) throw new Error("unzip-to-page panel is not in the page");
+        const blob = await (await fetch("/sample.zip", { cache: "no-store" })).blob();
+        const transfer = new DataTransfer();
+        transfer.items.add(new File([blob], "field-notes.zip", { type: "application/zip" }));
+        const input = root.querySelector('input[type="file"]');
+        if (!input) throw new Error("the ZIP picker is missing");
+        input.files = transfer.files;
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+        await new Promise((done) => setTimeout(done, 500));
+        return root.querySelectorAll(".bl-list li").length;
+      })()`,
+    },
+    { wait: 500 },
+  ],
 };
 
 /* Office converters are filled through their real hidden picker, then run so
