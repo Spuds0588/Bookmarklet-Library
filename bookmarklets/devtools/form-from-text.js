@@ -72,10 +72,21 @@
     return { matched, missed };
   };
 
+  // A <select> inside its label contributes every option to that label's text
+  // ("Dropdown\nOpen this select menu\nOne\nTwo\nThree"), which stops the label
+  // matching the field it names and lets a neighbouring input win instead. Only
+  // the label's own words count.
+  const labelText = (label) => {
+    if (!label) return "";
+    const copy = label.cloneNode(true);
+    for (const nested of copy.querySelectorAll("select, option, input, textarea, button")) nested.remove();
+    return copy.textContent;
+  };
+
   const fieldKeys = (element) => {
     const label = element.labels?.[0] || element.closest("label");
     const pieces = [
-      label?.innerText,
+      labelText(label),
       element.getAttribute("aria-label"),
       element.getAttribute("placeholder"),
       element.getAttribute("name"),
