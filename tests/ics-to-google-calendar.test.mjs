@@ -260,7 +260,7 @@ test("availability and visibility follow TRANSP and CLASS", () => {
 
 /* Reminders ---------------------------------------------------------- */
 
-test("a VALARM becomes the reminder Google takes", () => {
+test("a VALARM is reported in the panel and never sent", () => {
   const event = one(
     "SUMMARY:A",
     "DTSTART:20261203T090000Z",
@@ -269,14 +269,16 @@ test("a VALARM becomes the reminder Google takes", () => {
     "TRIGGER:-PT15M",
     "END:VALARM",
   );
-  assert.deepEqual(event.reminders, ["1:15:0"]);
-  assert.match(event.notes.join(" "), /reminder 15 min before/);
-  assert.deepEqual(new URL(googleUrl(event)).searchParams.getAll("erem"), ["1:15:0"]);
+  assert.deepEqual(event.reminders, [15]);
+  assert.match(event.notes.join(" "), /reminder 15 min before \(not carried\)/);
+  // Google adds the reminder row and ignores the numbers in it, which leaves a
+  // zero-minute email reminder behind, so nothing is sent.
+  assert.equal(new URL(googleUrl(event)).searchParams.has("erem"), false);
 });
 
 test("a reminder is read from either kind of trigger", () => {
   const email = one("SUMMARY:A", "DTSTART:20261203T090000Z", "BEGIN:VALARM", "ACTION:EMAIL", "TRIGGER:-P1D", "END:VALARM");
-  assert.deepEqual(email.reminders, ["0:1440:0"]);
+  assert.deepEqual(email.reminders, [1440]);
 
   const absolute = one(
     "SUMMARY:A",
@@ -286,7 +288,7 @@ test("a reminder is read from either kind of trigger", () => {
     "TRIGGER;VALUE=DATE-TIME:20261203T083000Z",
     "END:VALARM",
   );
-  assert.deepEqual(absolute.reminders, ["1:30:0"]);
+  assert.deepEqual(absolute.reminders, [30]);
 });
 
 test("a reminder that fires at or after the start is left out", () => {
@@ -315,7 +317,7 @@ test("reminders are capped, and too far out or triggerless ones are left out", (
     ]),
   );
   assert.equal(six.reminders.length, 5);
-  assert.deepEqual(six.reminders[0], "1:5:0");
+  assert.deepEqual(six.reminders, [5, 10, 15, 20, 25]);
 
   const far = one("SUMMARY:A", "DTSTART:20261203T090000Z", "BEGIN:VALARM", "TRIGGER:-P30D", "END:VALARM");
   assert.deepEqual(far.reminders, []);

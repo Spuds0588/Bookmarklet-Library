@@ -245,9 +245,8 @@
     if (guests.length) notes.push(`${guests.length} guest${guests.length === 1 ? "" : "s"}`);
     if (reminders.length) {
       notes.push(
-        reminders.length === 1
-          ? `reminder ${Number(reminders[0].split(":")[1])} min before`
-          : `${reminders.length} reminders`,
+        (reminders.length === 1 ? `reminder ${reminders[0]} min before` : `${reminders.length} reminders`) +
+          " (not carried)",
       );
     }
 
@@ -326,6 +325,10 @@
     return Math.round((start - firesAt) / 60000);
   }
 
+  // The reminder is read so the panel can say what the invite asked for. It is
+  // not sent: Google's erem parameter adds a reminder row and then ignores the
+  // numbers in it, which replaces the calendar's default with a zero-minute
+  // email, so a wrong reminder is worse than none.
   function remindersFor(entry, start, end) {
     const reminders = [];
     for (const alarm of entry.alarms) {
@@ -333,10 +336,7 @@
       if (action !== "DISPLAY" && action !== "EMAIL") continue;
       const minutes = minutesBefore(alarm, start, end);
       if (minutes === null || minutes < 0 || minutes > REMINDER_MINUTES_MAX) continue;
-      // 1 is the client's pop-up method and 0 its email one, taken from the
-      // erem example the client is known to parse. Google adds the row, but the
-      // value itself is not reliably applied, so this is best effort.
-      reminders.push(`${action === "EMAIL" ? 0 : 1}:${minutes}:0`);
+      reminders.push(minutes);
     }
     return reminders.slice(0, REMINDERS_MAX);
   }
@@ -398,7 +398,6 @@
     if (event.recur) params.push(["recur", event.recur]);
     if (event.availability) params.push(["crm", event.availability]);
     if (event.visibility) params.push(["icc", event.visibility]);
-    for (const reminder of event.reminders) params.push(["erem", reminder]);
     // One add per guest, so a comma inside an address cannot split the list.
     for (const guest of event.guests) params.push(["add", guest.optional ? `${guest.address}_o` : guest.address]);
     return CALENDAR + params.map(([key, value]) => `&${key}=${encodeURIComponent(value)}`).join("");
