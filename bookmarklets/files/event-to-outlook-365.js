@@ -1,7 +1,7 @@
 /**
  * @name 📅 Event page → Outlook 365
  * @category files
- * @description Read the event on this page and open it in Outlook on the web, already filled in.
+ * @description Read the event on this page and open it in Outlook on the web, already filled in. For work and school accounts; use the Outlook.com card for personal ones.
  * @tags calendar, event, outlook, office 365, microsoft 365, work, school, add, schedule
  * @traits network, web-app, no-cors, private-safe
  * @added 2026-12-03

@@ -1493,7 +1493,7 @@
       "slug": "event-to-outlook-365",
       "name": "📅 Event page → Outlook 365",
       "category": "files",
-      "description": "Read the event on this page and open it in Outlook on the web, already filled in.",
+      "description": "Read the event on this page and open it in Outlook on the web, already filled in. For work and school accounts; use the Outlook.com card for personal ones.",
       "tags": [
         "calendar",
         "event",
@@ -1526,7 +1526,7 @@
       "slug": "event-to-outlook-com",
       "name": "📅 Event page → Outlook.com",
       "category": "files",
-      "description": "Read the event on this page and open it in Outlook.com, already filled in.",
+      "description": "Read the event on this page and open it in Outlook.com, already filled in. For personal accounts; use the Outlook 365 card for work and school ones.",
       "tags": [
         "calendar",
         "event",
