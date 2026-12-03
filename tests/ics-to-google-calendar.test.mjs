@@ -196,3 +196,130 @@ test("an overlong description is cut before it becomes a URL", () => {
   assert.equal(event.details.length, 1501);
   assert.equal(event.details.endsWith("…"), true);
 });
+
+/* Guests ------------------------------------------------------------- */
+
+const PEOPLE = [
+  "ORGANIZER;CN=Dana:mailto:Dana@example.com",
+  "ATTENDEE;CN=Dana;PARTSTAT=ACCEPTED:mailto:dana@example.com",
+  "ATTENDEE;CN=Priya;ROLE=REQ-PARTICIPANT:mailto:priya@example.com",
+  "ATTENDEE;CN=Sam;ROLE=OPT-PARTICIPANT:mailto:sam@example.com",
+  "ATTENDEE;CN=Planner;CUTYPE=RESOURCE:mailto:planner@example.com",
+  "ATTENDEE;CN=Room 4;CUTYPE=ROOM:mailto:room4@example.com",
+  "ATTENDEE;CN=Gone;PARTSTAT=DECLINED:mailto:gone@example.com",
+  "ATTENDEE;CN=Group:urn:uuid:1234",
+];
+
+test("every person on the invite becomes a guest, once each", () => {
+  const event = one("SUMMARY:Sync", "DTSTART:20261203T090000Z", ...PEOPLE);
+  assert.deepEqual(event.guests, [
+    { address: "Dana@example.com", optional: false },
+    { address: "priya@example.com", optional: false },
+    { address: "sam@example.com", optional: true },
+  ]);
+  assert.match(event.notes.join(" "), /3 guests/);
+});
+
+test("rooms, resources, declines and non-addresses are not invited", () => {
+  const event = one("SUMMARY:Sync", "DTSTART:20261203T090000Z", ...PEOPLE);
+  const invited = new URL(googleUrl(event)).searchParams.getAll("add");
+  assert.deepEqual(invited, ["Dana@example.com", "priya@example.com", "sam@example.com_o"]);
+  for (const unwanted of ["planner@example.com", "room4@example.com", "gone@example.com", "urn:uuid:1234"]) {
+    assert.equal(invited.includes(unwanted), false);
+  }
+});
+
+test("an address with a plus survives the trip", () => {
+  const event = one("SUMMARY:Sync", "DTSTART:20261203T090000Z", "ATTENDEE:mailto:sam+field@example.com");
+  assert.deepEqual(new URL(googleUrl(event)).searchParams.getAll("add"), ["sam+field@example.com"]);
+});
+
+test("an event with nobody on it carries no add parameter", () => {
+  const event = one("SUMMARY:Solo", "DTSTART:20261203T090000Z");
+  assert.deepEqual(event.guests, []);
+  assert.equal(new URL(googleUrl(event)).searchParams.has("add"), false);
+});
+
+/* Availability and visibility ---------------------------------------- */
+
+test("availability and visibility follow TRANSP and CLASS", () => {
+  const busy = one("SUMMARY:A", "DTSTART:20261203T090000Z", "TRANSP:OPAQUE", "CLASS:PRIVATE");
+  const busyUrl = new URL(googleUrl(busy));
+  assert.equal(busyUrl.searchParams.get("crm"), "BUSY");
+  assert.equal(busyUrl.searchParams.get("icc"), "PRIVATE");
+
+  const free = one("SUMMARY:B", "DTSTART:20261203T090000Z", "TRANSP:TRANSPARENT", "CLASS:CONFIDENTIAL");
+  assert.equal(new URL(googleUrl(free)).searchParams.get("crm"), "AVAILABLE");
+  assert.equal(new URL(googleUrl(free)).searchParams.get("icc"), "CONFIDENTIAL");
+
+  const plain = one("SUMMARY:C", "DTSTART:20261203T090000Z");
+  const plainUrl = new URL(googleUrl(plain)).searchParams;
+  assert.equal(plainUrl.has("crm"), false);
+  assert.equal(plainUrl.has("icc"), false);
+});
+
+/* Reminders ---------------------------------------------------------- */
+
+test("a VALARM becomes the reminder Google takes", () => {
+  const event = one(
+    "SUMMARY:A",
+    "DTSTART:20261203T090000Z",
+    "BEGIN:VALARM",
+    "ACTION:DISPLAY",
+    "TRIGGER:-PT15M",
+    "END:VALARM",
+  );
+  assert.deepEqual(event.reminders, ["1:15:0"]);
+  assert.match(event.notes.join(" "), /reminder 15 min before/);
+  assert.deepEqual(new URL(googleUrl(event)).searchParams.getAll("erem"), ["1:15:0"]);
+});
+
+test("a reminder is read from either kind of trigger", () => {
+  const email = one("SUMMARY:A", "DTSTART:20261203T090000Z", "BEGIN:VALARM", "ACTION:EMAIL", "TRIGGER:-P1D", "END:VALARM");
+  assert.deepEqual(email.reminders, ["0:1440:0"]);
+
+  const absolute = one(
+    "SUMMARY:A",
+    "DTSTART:20261203T090000Z",
+    "BEGIN:VALARM",
+    "ACTION:DISPLAY",
+    "TRIGGER;VALUE=DATE-TIME:20261203T083000Z",
+    "END:VALARM",
+  );
+  assert.deepEqual(absolute.reminders, ["1:30:0"]);
+});
+
+test("a reminder that fires at or after the start is left out", () => {
+  const atEnd = one(
+    "SUMMARY:A",
+    "DTSTART:20261203T090000Z",
+    "DTEND:20261203T100000Z",
+    "BEGIN:VALARM",
+    "ACTION:DISPLAY",
+    "TRIGGER;RELATED=END:-PT30M",
+    "END:VALARM",
+  );
+  assert.deepEqual(atEnd.reminders, []);
+  assert.equal(new URL(googleUrl(atEnd)).searchParams.has("erem"), false);
+});
+
+test("reminders are capped, and too far out or triggerless ones are left out", () => {
+  const six = one(
+    "SUMMARY:A",
+    "DTSTART:20261203T090000Z",
+    ...["PT5M", "PT10M", "PT15M", "PT20M", "PT25M", "PT30M"].flatMap((span) => [
+      "BEGIN:VALARM",
+      "ACTION:DISPLAY",
+      `TRIGGER:-${span}`,
+      "END:VALARM",
+    ]),
+  );
+  assert.equal(six.reminders.length, 5);
+  assert.deepEqual(six.reminders[0], "1:5:0");
+
+  const far = one("SUMMARY:A", "DTSTART:20261203T090000Z", "BEGIN:VALARM", "TRIGGER:-P30D", "END:VALARM");
+  assert.deepEqual(far.reminders, []);
+
+  const bare = one("SUMMARY:A", "DTSTART:20261203T090000Z", "BEGIN:VALARM", "ACTION:DISPLAY", "END:VALARM");
+  assert.deepEqual(bare.reminders, []);
+});

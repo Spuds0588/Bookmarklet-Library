@@ -1,0 +1,71 @@
+BEGIN:VCALENDAR
+PRODID:-//Northwind Field Ops//Meeting Invite//EN
+VERSION:2.0
+CALSCALE:GREGORIAN
+METHOD:REQUEST
+BEGIN:VTIMEZONE
+TZID:America/New_York
+X-LIC-LOCATION:America/New_York
+BEGIN:DAYLIGHT
+TZOFFSETFROM:-0500
+TZOFFSETTO:-0400
+TZNAME:EDT
+DTSTART:20070311T020000
+RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU
+END:DAYLIGHT
+BEGIN:STANDARD
+TZOFFSETFROM:-0400
+TZOFFSETTO:-0500
+TZNAME:EST
+DTSTART:20071104T020000
+RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU
+END:STANDARD
+END:VTIMEZONE
+BEGIN:VEVENT
+UID:6f3a1c2e-8d4b-4f7a-9c31-2b5d8e0a7f14@northwind.example
+DTSTAMP:20261201T183000Z
+CREATED:20261128T154210Z
+LAST-MODIFIED:20261201T183000Z
+SEQUENCE:2
+STATUS:CONFIRMED
+TRANSP:OPAQUE
+CLASS:PUBLIC
+PRIORITY:5
+DTSTART;TZID=America/New_York:20261208T100000
+DTEND;TZID=America/New_York:20261208T111500
+SUMMARY:Q1 Route Planning Review — Field Ops
+LOCATION:Zoom — https://northwind.zoom.us/j/91234567890?pwd=Q2llZEVtVHJ1Z
+ Q
+DESCRIPTION:Join the Zoom meeting: https://northwind.zoom.us/j/91234567890?
+ pwd=Q2llZEVtVHJ1ZQ\nMeeting ID: 912 3456 7890\nPasscode: 447196\n\nAgenda 
+ and pre-read (please skim before the call):\nhttps://docs.northwind.exampl
+ e/d/q1-route-plan/edit\n\nLive notes and decisions:\nhttps://docs.northwin
+ d.example/d/q1-route-notes\n\nRecording and attendance policy:\nhttps://no
+ rthwind.example/handbook/meetings#recording\n\nDial in (US): +1 646 558 86
+ 56\nOne tap mobile: +16465588656\,91234567890#\n\nAgenda\n1. Q4 route perf
+ ormance review (Dana\, 15 min)\n2. Depot handoff timings for the north loo
+ p (Priya\, 20 min)\n3. Pricing exceptions\; who approves what (Marcus\, 15
+  min)\n4. Actions\, owners and dates (all\, 15 min)\n\nPlease reply with a
+ ny agenda item you want added by Friday\, 5 Dec.
+ORGANIZER;CN=Dana Whitfield:mailto:dana@northwind.example
+ATTENDEE;CN=Dana Whitfield;ROLE=CHAIR;PARTSTAT=ACCEPTED;RSVP=FALSE:mailto:d
+ ana@northwind.example
+ATTENDEE;CN=Priya Raman;ROLE=REQ-PARTICIPANT;PARTSTAT=ACCEPTED;RSVP=FALSE:m
+ ailto:priya.raman@northwind.example
+ATTENDEE;CN=Marcus Lee;ROLE=REQ-PARTICIPANT;PARTSTAT=TENTATIVE;RSVP=TRUE:ma
+ ilto:marcus.lee@northwind.example
+ATTENDEE;CN=Sam Ortiz;ROLE=OPT-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:
+ mailto:sam.ortiz@contractor.example
+ATTENDEE;CN=Field Ops Room B12;CUTYPE=ROOM;ROLE=NON-PARTICIPANT;PARTSTAT=AC
+ CEPTED;RSVP=FALSE:mailto:conf-b12@northwind.example
+ATTENDEE;CN=Northwind Ops Calendar;CUTYPE=RESOURCE;ROLE=NON-PARTICIPANT;PAR
+ TSTAT=ACCEPTED;RSVP=FALSE:mailto:ops-calendar@northwind.example
+X-ZOOM-MEETING-ID:91234567890
+X-ZOOM-PASSCODE:447196
+BEGIN:VALARM
+TRIGGER:-PT15M
+ACTION:DISPLAY
+DESCRIPTION:Reminder: Q1 Route Planning Review starts in 15 minutes
+END:VALARM
+END:VEVENT
+END:VCALENDAR

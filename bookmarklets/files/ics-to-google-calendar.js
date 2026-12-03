@@ -1,7 +1,7 @@
 /**
  * @name 📅 ICS to Google Calendar
  * @category files
- * @description Read .ics files and open a prefilled Google Calendar link for each event, so an invite lands in a calendar without connecting an account.
+ * @description Read .ics files and open a prefilled Google Calendar link for each event, guests, reminder and availability included, so an invite lands in a calendar without connecting an account.
  * @tags ics, icalendar, calendar, google calendar, event, invite, import, schedule
  * @traits network, self-contained, no-cors
  * @added 2026-12-03
@@ -188,7 +188,8 @@
 
   /* Events -------------------------------------------------------------- */
 
-  function toEvent(properties) {
+  function toEvent(entry) {
+    const properties = entry.properties;
     if ((properties.STATUS?.value ?? "").trim().toUpperCase() === "CANCELLED") return null;
     const start = parseDate(properties.DTSTART);
     if (!start) return null;
@@ -237,6 +238,19 @@
     const link = unescapeText(properties.URL?.value ?? "").trim();
     const details = description || link;
 
+    const guests = guestsFor(entry);
+    const reminders = remindersFor(entry, start.wall, endWall);
+    const transp = (properties.TRANSP?.value ?? "").trim().toUpperCase();
+    const classification = (properties.CLASS?.value ?? "").trim().toUpperCase();
+    if (guests.length) notes.push(`${guests.length} guest${guests.length === 1 ? "" : "s"}`);
+    if (reminders.length) {
+      notes.push(
+        reminders.length === 1
+          ? `reminder ${Number(reminders[0].split(":")[1])} min before`
+          : `${reminders.length} reminders`,
+      );
+    }
+
     return {
       title: (unescapeText(properties.SUMMARY?.value ?? "").trim() || "Untitled event").slice(0, 300),
       dates,
@@ -249,12 +263,87 @@
       end: endWall,
       utc: start.utc,
       when: describeWhen(start.wall, endWall, start.allDay, start.utc ? null : start.zone ? zoneName(start.zone) : null, start.utc),
+      guests,
+      reminders,
+      availability: transp === "OPAQUE" ? "BUSY" : transp === "TRANSPARENT" ? "AVAILABLE" : null,
+      visibility: ["PUBLIC", "PRIVATE", "CONFIDENTIAL"].includes(classification) ? classification : null,
       notes,
     };
   }
 
+  // A person on the invite: a mailto with an address in it, not a room, not a
+  // resource, and not somebody who has already said no.
+  function guestOf(property) {
+    const value = property.value.trim();
+    const address = (/^mailto:(.+)$/i.exec(value)?.[1] ?? value).trim();
+    if (!/^[^\s@,;:"]+@[^\s@,;:]+\.[^\s@,;:"]+$/.test(address)) return null;
+    const type = (property.params.CUTYPE ?? "INDIVIDUAL").trim().toUpperCase();
+    if (type === "ROOM" || type === "RESOURCE") return null;
+    if ((property.params.PARTSTAT ?? "").trim().toUpperCase() === "DECLINED") return null;
+    return {
+      address,
+      optional: (property.params.ROLE ?? "").trim().toUpperCase() === "OPT-PARTICIPANT",
+    };
+  }
+
+  function guestsFor(entry) {
+    const guests = [];
+    const seen = new Set();
+    for (const property of [entry.properties.ORGANIZER, ...entry.attendees]) {
+      if (!property) continue;
+      const guest = guestOf(property);
+      const key = guest?.address.toLowerCase();
+      if (!guest || seen.has(key)) continue;
+      seen.add(key);
+      guests.push(guest);
+    }
+    return guests;
+  }
+
+  // Google takes a reminder as minutes before the start, capped at four weeks
+  // and five rows. A VALARM trigger is either a duration or an absolute time.
+  const REMINDERS_MAX = 5;
+  const REMINDER_MINUTES_MAX = 28 * 1440;
+
+  function minutesBefore(alarm, start, end) {
+    const trigger = alarm.TRIGGER;
+    if (!trigger) return null;
+    const value = trigger.value.trim();
+    const related = (trigger.params.RELATED ?? "").trim().toUpperCase() === "END";
+    let firesAt;
+    if ((trigger.params.VALUE ?? "").trim().toUpperCase() === "DATE-TIME") {
+      const match = DATE.exec(value);
+      if (!match) return null;
+      firesAt = Date.UTC(+match[1], +match[2] - 1, +match[3], +(match[4] ?? 0), +(match[5] ?? 0), +(match[6] ?? 0));
+    } else {
+      if (!/^-?P/i.test(value)) return null;
+      const span = durationMs(value);
+      if (span === null) return null;
+      firesAt = (related ? end : start) + span;
+    }
+    // Google only says how long before the start, so a reminder that fires at
+    // or after the start has no way to travel and is left out.
+    return Math.round((start - firesAt) / 60000);
+  }
+
+  function remindersFor(entry, start, end) {
+    const reminders = [];
+    for (const alarm of entry.alarms) {
+      const action = (alarm.ACTION?.value ?? "DISPLAY").trim().toUpperCase();
+      if (action !== "DISPLAY" && action !== "EMAIL") continue;
+      const minutes = minutesBefore(alarm, start, end);
+      if (minutes === null || minutes < 0 || minutes > REMINDER_MINUTES_MAX) continue;
+      // 1 is the client's pop-up method and 0 its email one, taken from the
+      // erem example the client is known to parse. Google adds the row, but the
+      // value itself is not reliably applied, so this is best effort.
+      reminders.push(`${action === "EMAIL" ? 0 : 1}:${minutes}:0`);
+    }
+    return reminders.slice(0, REMINDERS_MAX);
+  }
+
   function eventsFromCalendar(text) {
-    let current = null;
+    let entry = null;
+    let alarm = null;
     const found = [];
     for (const raw of unfold(text).split("\n")) {
       const line = raw.trim();
@@ -263,18 +352,37 @@
       if (!property) continue;
       const value = property.value.trim().toUpperCase();
       if (property.name === "BEGIN" && value === "VEVENT") {
-        current = {};
+        entry = { properties: {}, attendees: [], alarms: [] };
+        alarm = null;
+        continue;
+      }
+      if (property.name === "BEGIN" && value === "VALARM" && entry) {
+        alarm = {};
+        continue;
+      }
+      if (property.name === "END" && value === "VALARM") {
+        if (entry && alarm) entry.alarms.push(alarm);
+        alarm = null;
         continue;
       }
       if (property.name === "END" && value === "VEVENT") {
-        if (current) found.push(current);
-        current = null;
+        if (entry) found.push(entry);
+        entry = null;
+        alarm = null;
         continue;
       }
-      // The first occurrence wins: a repeated property (an ATTENDEE, a second
-      // DESCRIPTION) is not something the link carries anyway.
-      if (!current || current[property.name]) continue;
-      current[property.name] = property;
+      if (!entry) continue;
+      if (alarm) {
+        if (!alarm[property.name]) alarm[property.name] = property;
+        continue;
+      }
+      // Attendees repeat, so they are collected; every other property keeps its
+      // first occurrence, which is the one the link carries.
+      if (property.name === "ATTENDEE") {
+        entry.attendees.push(property);
+        continue;
+      }
+      if (!entry.properties[property.name]) entry.properties[property.name] = property;
     }
     return found.map(toEvent).filter(Boolean);
   }
@@ -288,6 +396,11 @@
     if (event.location) params.push(["location", event.location]);
     if (event.details) params.push(["details", event.details]);
     if (event.recur) params.push(["recur", event.recur]);
+    if (event.availability) params.push(["crm", event.availability]);
+    if (event.visibility) params.push(["icc", event.visibility]);
+    for (const reminder of event.reminders) params.push(["erem", reminder]);
+    // One add per guest, so a comma inside an address cannot split the list.
+    for (const guest of event.guests) params.push(["add", guest.optional ? `${guest.address}_o` : guest.address]);
     return CALENDAR + params.map(([key, value]) => `&${key}=${encodeURIComponent(value)}`).join("");
   }
 
@@ -475,7 +588,7 @@
     const dropHint = doc.createElement("p");
     dropHint.className = "drop-hint";
     dropHint.textContent =
-      "Each event gets its own prefilled Google Calendar link. Nothing is uploaded and no account is connected.";
+      "Each event gets its own prefilled Google Calendar link, with its guests, reminder and availability. Nothing is uploaded and no account is connected.";
     const pick = doc.createElement("button");
     pick.type = "button";
     pick.className = "pick";
@@ -601,7 +714,7 @@
       const foot = doc.createElement("footer");
       foot.className = "foot";
       foot.textContent =
-        "Each Add opens Google Calendar with that event filled in. Nothing is saved until you save it there.";
+        "Each Add opens Google Calendar with the event filled in, guests included. Nothing is saved, and nobody is invited, until you save it there.";
 
       panel.append(head, drop, list, foot);
     }

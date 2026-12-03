@@ -284,38 +284,23 @@ const STEPS = {
   // stubs one from a canvas holding a real QR code, then the drag exercises the
   // same selection UI a person uses.
   "scan-qr": [{ wait: 1200 }, { drag: [430, 205, 770, 545] }, { wait: 900 }],
-  // The panel opens as a drop zone; the capture should show what one real
-  // calendar file turns into, which is also the parser and the link rows.
+  // The panel opens as a drop zone; dropping the sample invite on it is what
+  // the capture should show, and it exercises the parser and the link rows.
   "ics-to-google-calendar": [
     {
-      script: `(() => {
+      script: `(async () => {
         const root = document.getElementById("bl-ics-host").shadowRoot;
-        const ics = [
-          "BEGIN:VCALENDAR",
-          "VERSION:2.0",
-          "BEGIN:VEVENT",
-          "SUMMARY:Field team check-in",
-          "DTSTART;TZID=America/New_York:20261204T090000",
-          "DTEND;TZID=America/New_York:20261204T093000",
-          "LOCATION:Room 4, Building B",
-          "DESCRIPTION:Bring the week's route sheet.",
-          "END:VEVENT",
-          "BEGIN:VEVENT",
-          "SUMMARY:Handoff review",
-          "DTSTART;VALUE=DATE:20261207",
-          "DTEND;VALUE=DATE:20261208",
-          "END:VEVENT",
-          "END:VCALENDAR",
-        ].join("\\r\\n");
+        const text = await (await fetch("/sample-meeting.ics")).text();
         const data = new DataTransfer();
-        data.items.add(new File([ics], "northwind-invites.ics", { type: "text/calendar" }));
+        data.items.add(new File([text], "sample-meeting.ics", { type: "text/calendar" }));
         root.querySelector(".drop").dispatchEvent(
           new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: data }),
         );
-        return true;
+        await new Promise((done) => setTimeout(done, 500));
+        return root.querySelectorAll(".events li").length;
       })()`,
     },
-    { wait: 700 },
+    { wait: 400 },
   ],
 };
 
@@ -1094,6 +1079,7 @@ const MEDIA = new Map([
   ["/demo.mp4", ["demo.mp4", "video/mp4"]],
   ["/demo.mp3", ["demo.mp3", "audio/mpeg"]],
   ["/sample.zip", ["sample.zip", "application/zip"]],
+  ["/sample-meeting.ics", ["sample-meeting.ics", "text/calendar"]],
   ["/qr-sample.svg", ["qr-sample.svg", "image/svg+xml"]],
   ["/media/route-map.svg", ["media/route-map.svg", "image/svg+xml"]],
   ["/media/crew-board.svg", ["media/crew-board.svg", "image/svg+xml"]],
