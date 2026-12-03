@@ -1,0 +1,14 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Northwind//Events//EN
+BEGIN:VEVENT
+UID:launch-night@example.com
+DTSTAMP:20261203T120000Z
+DTSTART;TZID=America/New_York:20261206T190000
+DTEND;TZID=America/New_York:20261206T213000
+SUMMARY:Launch night
+LOCATION:Northwind Hall
+DESCRIPTION:Doors at 6:30.
+URL:https://example.com/launch
+END:VEVENT
+END:VCALENDAR

@@ -214,6 +214,22 @@
       "changed": true,
       "steps": 3
     },
+    "event-to-google-calendar": {
+      "changed": false,
+      "reason": "external"
+    },
+    "event-to-ics": {
+      "changed": false,
+      "reason": "download"
+    },
+    "event-to-outlook-365": {
+      "changed": false,
+      "reason": "external"
+    },
+    "event-to-outlook-com": {
+      "changed": false,
+      "reason": "external"
+    },
     "ics-to-google-calendar": {
       "file": "screenshots/ics-to-google-calendar.png",
       "changed": true,

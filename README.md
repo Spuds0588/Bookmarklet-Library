@@ -85,6 +85,10 @@ The list also included a local/session storage cleaner. It is not a separate car
 
 Both panels render into an open shadow root over the page. If a page blocks that, they try Document Picture-in-Picture, then a popup; if that is blocked too, a native alert asks you to allow popups for the site. A popup can inherit the page's `style-src`, which drops its `<style>`; the panel then applies its CSS as a constructable stylesheet, which that rule does not cover. On a page whose CSP blocks bookmarklets outright, no bookmarklet runs, these included.
 
+## Events and calendars
+
+**📅 Event page → Google Calendar**, **📅 Event page → ICS**, **📅 Event page → Outlook 365** and **📅 Event page → Outlook.com** read the event a page is showing, from the strongest signal down: the page's own `.ics` link, then `schema.org/Event` as JSON-LD or microdata, then a heading with machine-readable `<time>` elements, then whatever you have selected. A page that publishes none of those falls back to Chrome's built-in on-device model (Chrome desktop only, and nothing leaves the machine); other browsers get a clear message instead of a wrong event. The Google and Outlook cards open the vendor's own prefilled form in a pop-up, so the confirmation is their page rather than another panel of ours. Outlook runs two separate hosts — `outlook.office.com` for work and school mailboxes, `outlook.live.com` for personal ones — and the wrong host only asks you to sign in, which is why there are two cards. The ICS card writes the file for every calendar that reads one, Outlook desktop and Apple Calendar included.
+
 ## Office and OpenDocument conversions
 
 Twenty-six tools convert one file or a batch without opening Office or LibreOffice:

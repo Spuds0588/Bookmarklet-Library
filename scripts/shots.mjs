@@ -514,6 +514,13 @@ const REASONS = {
   "mailto-gmail": "external",
   "mailto-outlook": "external",
   "zoom-web-join": "external",
+  // These hand the page over to Google or Microsoft, whose own form is the only
+  // thing there is to show, and the demo page has no event on it anyway.
+  "event-to-google-calendar": "external",
+  "event-to-outlook-365": "external",
+  "event-to-outlook-com": "external",
+  // The result is a file on disk, so there is no page state to photograph.
+  "event-to-ics": "download",
   "jitsi-instant-call": "external",
   // Meet refuses to be framed and mints the room on its own server, so the
   // tool hands the page over rather than drawing anything of its own.

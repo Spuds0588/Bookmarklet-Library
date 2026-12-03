@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Member meetup</title>
+  </head>
+  <body>
+    <!-- Microdata is the older way to publish the same schema, and plenty of
+         small event sites still use it. -->
+    <article itemscope itemtype="http://schema.org/Event">
+      <h1 itemprop="name">Member meetup</h1>
+      <p>
+        <time itemprop="startDate" datetime="2026-12-11T18:30:00-08:00">6:30 PM</time>
+        –
+        <time itemprop="endDate" datetime="2026-12-11T20:00:00-08:00">8:00 PM</time>
+      </p>
+      <p itemprop="location">Northwind Hall, 12 Harbour Road, Portland</p>
+      <meta itemprop="description" content="Doors at 6." />
+      <a itemprop="url" href="https://example.com/meetup">All the details</a>
+    </article>
+  </body>
+</html>
