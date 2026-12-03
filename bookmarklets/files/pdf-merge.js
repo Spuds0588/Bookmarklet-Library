@@ -49,17 +49,20 @@
     return node;
   };
 
+  // The card follows the page's own light or dark choice, because the page
+  // framed inside it does: a white card around a dark panel reads as broken.
   const MODAL_CSS = [
-    ":host{all:initial}",
+    ":host{all:initial;color-scheme:light dark}",
     ".scrim{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(17,17,17,.55)}",
-    ".card{display:flex;flex-direction:column;width:min(820px,100%);height:min(88vh,900px);border:1px solid #111;background:#fbfaf8;color:#111;font:13px/1.4 system-ui,-apple-system,sans-serif;outline:none}",
-    ".bar{display:flex;gap:10px;align-items:center;padding:9px 12px;border-bottom:1px solid #111}",
+    ".card{display:flex;flex-direction:column;width:min(880px,100%);height:min(86vh,860px);border:1px solid #111;background:#fbfaf8;color:#111;font:13px/1.4 system-ui,-apple-system,sans-serif;outline:none;box-shadow:0 24px 80px rgba(0,0,0,.35)}",
+    ".bar{display:flex;gap:6px;align-items:center;padding:8px 8px 8px 14px;border-bottom:1px solid #111}",
     ".name{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
     ".status{margin-left:auto;opacity:.72;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:34vw}",
-    "button{border:1px solid #111;background:#fbfaf8;color:#111;font:inherit;padding:6px 10px;cursor:pointer;white-space:nowrap}",
-    "button:hover{background:#111;color:#fbfaf8}",
-    ".stage{flex:1;min-height:0;display:flex}",
-    ".stage iframe{flex:1;width:100%;border:0;background:#fff}",
+    ".icon{flex:none;width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;border:1px solid #111;background:transparent;color:inherit;font:15px/1 system-ui,-apple-system,\"Segoe UI Symbol\",sans-serif;cursor:pointer;padding:0}",
+    ".icon:hover{background:#111;color:#fbfaf8}",
+    ".stage{flex:1;min-height:0;display:flex;background:#fff}",
+    ".stage iframe{flex:1;width:100%;height:100%;border:0;background:transparent}",
+    "@media(prefers-color-scheme:dark){.card{background:#121212;color:#f1efea;border-color:#333}.bar{border-color:#333}.icon{border-color:#333}.icon:hover{background:#f1efea;color:#121212}.stage{background:#121212}}",
   ].join("\n");
 
   function openPanel() {
@@ -76,9 +79,16 @@
     const bar = el(document, "div", "bar");
     const label = el(document, "span", "name", "Merge PDFs & Photos");
     const status = el(document, "span", "status", "Opening…");
-    const floatButton = el(document, "button", "", "Float");
-    const popupButton = el(document, "button", "", "Popup");
-    const closeButton = el(document, "button", "", "Close");
+    // Window glyphs rather than words: ⧉ floats, ↗ opens a popup, × closes.
+    const floatButton = el(document, "button", "icon", "⧉");
+    floatButton.title = "Float in a window";
+    floatButton.setAttribute("aria-label", "Float in a window");
+    const popupButton = el(document, "button", "icon", "↗");
+    popupButton.title = "Open in a popup";
+    popupButton.setAttribute("aria-label", "Open in a popup");
+    const closeButton = el(document, "button", "icon", "×");
+    closeButton.title = "Close";
+    closeButton.setAttribute("aria-label", "Close");
     for (const button of [floatButton, popupButton, closeButton]) button.type = "button";
     const stage = el(document, "div", "stage");
     bar.append(label, status, floatButton, popupButton, closeButton);
@@ -198,7 +208,7 @@
 
     (async () => {
       if (await watch(window, frame.contentWindow, FRAME_MS)) return;
-      status.textContent = "This page blocks the panel — use Float or Popup.";
+      status.textContent = "This page blocks the panel — try ⧉ or ↗.";
       const order = fallbackOrder({
         documentPictureInPicture: Boolean(window.documentPictureInPicture),
         open: typeof window.open === "function",
