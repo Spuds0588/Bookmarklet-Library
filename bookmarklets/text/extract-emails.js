@@ -2,7 +2,7 @@
  * @name 📧 Extract All Emails from Page
  * @category text
  * @description Collect every email address on the page, with the name, company and phone that repeat beside it, as a table you can copy or download.
- * @tags email, extract, contacts, csv, scrape, copy
+ * @tags email, extract, contacts, csv, vcard, scrape, copy
  * @traits offline, self-contained, no-cors, private-safe
  * @added 2026-10-27
  * @featured false
@@ -12,31 +12,41 @@
 (() => {
   const ID = "bl-emails-host";
 
-  // Addresses are read from rendered text, mailto anchors, Cloudflare-protected
-  // spans, microdata and JSON-LD, then grouped by the block that repeats around
-  // them. Everything below the DOM section is pure so the tests can load it.
+  // Addresses are read from rendered text, mailto anchors, Cloudflare's two
+  // obfuscation forms, microdata and JSON-LD, then grouped by the block that
+  // repeats around them. Everything above the panel is pure so tests can load it.
   const EMAIL = /[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}/gi;
   const EDGES = /^[\s.,;:<>()[\]"'`]+|[\s.,;:<>()[\]"'`]+$/g;
+  // A file name reads like an address after an @: logo@2x.png, icon@3x.webp.
+  const FILE_TLD = /\.(png|jpe?g|gif|svg|webp|avif|ico|bmp|css|js|mjs|json|map|woff2?|ttf|otf|eot|mp[34]|webm|mov|wav|pdf|zip|gz|rar|7z|docx?|xlsx?|pptx?|txt|csv|html?)$/i;
   const trimEdges = (value) => String(value ?? "").replace(EDGES, "");
 
-  // A mailto may carry ?subject=, a percent-encoded address, or surrounding
-  // punctuation from the sentence it was written in.
   const normaliseEmail = (raw) => {
     let value = String(raw ?? "").trim().replace(/^mailto:/i, "");
     try {
       value = decodeURIComponent(value);
     } catch {}
     value = trimEdges(value.split("?")[0].split("#")[0].replace(/\s+/g, "")).toLowerCase();
-    return /^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(value) && /\.[a-z]{2,}$/.test(value) ? value : "";
+    if (FILE_TLD.test(value)) return "";
+    // The TLD is letters or punycode; "pkg@1.2.3" and "@media" are not addresses.
+    if (!/^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,24}$/.test(value)) return "";
+    return value;
   };
 
+  // "dana [at] northwind [dot] example" is a real convention on small sites.
+  const unmask = (text) =>
+    String(text ?? "")
+      .replace(/&#64;|&commat;/gi, "@")
+      .replace(/\s*[[({]\s*(?:at|@)\s*[\])}]\s*/gi, "@")
+      .replace(/\s*[[({]\s*(?:dot|\.)\s*[\])}]\s*/gi, ".");
+
   const emailsIn = (text) => {
-    const source = String(text ?? "").replace(/&#64;|&commat;/gi, "@");
+    const source = unmask(text);
     return [...source.matchAll(EMAIL)].map((match) => normaliseEmail(match[0])).filter(Boolean);
   };
 
-  // Cloudflare's Email Protection writes hex into a data-cfemail attribute: the
-  // first byte is the key and every following pair is XORed with it.
+  // Cloudflare writes hex: the first byte is the key, each later pair is XORed
+  // with it. The attribute form wraps a <span>, the href form wraps a link.
   const decodeCfEmail = (value) => {
     const hex = String(value ?? "").trim();
     if (hex.length < 4 || hex.length % 2 || /[^0-9a-f]/i.test(hex)) return "";
@@ -46,14 +56,23 @@
     return out;
   };
 
-  const PHONE = /(?:\+?\d{1,3}[\s.-]?)?(?:\(\d{2,4}\)[\s.-]?)?\d{3,4}[\s.-]?\d{3,4}(?:[\s.-]?\d{2,4})?(?:\s*(?:x|ext\.?|extension)\s*\d{1,6})?/gi;
+  // The first group is 2–4 digits so a two-digit area code after a country code
+  // ("+44 20 7946 0958") is read whole instead of from its area code onward.
+  const PHONE = /(?:\+?\d{1,3}[\s.-]?)?(?:\(\d{2,4}\)[\s.-]?)?\d{2,4}[\s.-]?\d{3,4}(?:[\s.-]?\d{2,4})?(?:\s*(?:x|ext\.?|extension)\s*\d{1,6})?/gi;
   const phoneIn = (text) => {
-    const source = String(text ?? "").replace(EMAIL, " ").replace(/\b[a-z]+\.(?:com|org|net|io|co|dev|example)\b/gi, " ");
+    const source = String(text ?? "").replace(EMAIL, " ");
     for (const match of source.matchAll(PHONE)) {
-      const candidate = match[0].trim().replace(/\s+/g, " ");
+      // A comma starts a new fact — "503-823-4000, Relay Service: 711" — so the
+      // relay number must not be glued onto the phone.
+      let candidate = match[0].split(",")[0].trim().replace(/\s+/g, " ");
+      // It is also written without the comma: "503-823-4000 711". A 3-digit
+      // group past eleven digits is a relay or extension, not the number.
+      if (candidate.replace(/\D/g, "").length > 11) candidate = candidate.replace(/\s\d{3}$/, "").trim();
       const digits = candidate.replace(/\D/g, "");
       if (digits.length < 7 || digits.length > 15) continue;
       if (/^\d{4}[-/.]\d{1,2}[-/.]\d{1,2}$/.test(candidate)) continue;
+      // "2015-2026" is a copyright range, not a phone number.
+      if (/^\d{4}\s*[-–—]\s*\d{4}$/.test(candidate)) continue;
       return candidate;
     }
     return "";
@@ -66,8 +85,25 @@
     return at === -1 ? { first: clean, last: "" } : { first: clean.slice(0, at), last: clean.slice(at + 1) };
   };
 
-  // One row per address. A second sighting fills the blanks it can and is
-  // counted, so a name found in a footer can complete a row from a byline.
+  // Pages label blocks as well as people. "Press enquiries" belongs in the
+  // company/role column; "Important." belongs nowhere.
+  const ROLE = /\b(press|security|support|enquir(?:y|ies)|inquir(?:y|ies)|info|information|help|general|contact|media|legal|billing|events|jobs|careers|abuse|privacy|webmaster|marketing|partnerships?|membership|fundraising|community|education|research|sales|team|office|department|desk|service|services|admin|administrator|publicity|director|manager|coordinator|engineer|officer|lead|editor|designer|developer|analyst|assistant|specialist|consultant|founder|president|chair|treasurer|secretary|architect|scientist|professor|lecturer|intern|volunteer|owner|partner|counsel|attorney|paralegal|receptionist|dispatcher)\b/i;
+  const NOISE = /^(important|click|here|read|more|learn|send|us|our|all|this|that|please|note|email|address|back|next|submit)\b/i;
+  const clean = (value) => String(value ?? "").replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
+
+  // Two or three capitalised words, no punctuation ending, no digits. A single
+  // word is too often a button label, so a name needs at least two.
+  const isName = (value) => {
+    const text = clean(value);
+    if (!text || text.length > 56 || /[@\d]/.test(text) || NOISE.test(text) || ROLE.test(text)) return false;
+    if (/[.,:;!?]$/.test(text)) return false;
+    return /^\p{Lu}[\p{L}'’.-]*(?:\s+(?:\p{Lu}[\p{L}'’.-]*|\p{Ll}{1,4})){1,2}$/u.test(text);
+  };
+  const isRole = (value) => {
+    const text = clean(value);
+    return Boolean(text) && text.length <= 48 && !/[@\d]/.test(text) && !/[.,:;!?]$/.test(text) && ROLE.test(text);
+  };
+
   const dedupe = (records) => {
     const byEmail = new Map();
     for (const record of records) {
@@ -83,63 +119,108 @@
     return [...byEmail.values()];
   };
 
+  // A number or a name that lands on three or more rows is page furniture — a
+  // switchboard, a section title, the first person in a list — not a detail of
+  // any one contact. Repeating it would be worse than leaving the cell empty.
+  const dropShared = (records, field) => {
+    const counts = new Map();
+    for (const record of records) if (record[field]) counts.set(record[field], (counts.get(record[field]) ?? 0) + 1);
+    return records.map((record) => (record[field] && counts.get(record[field]) > 2 ? { ...record, [field]: "" } : record));
+  };
+  const dropSharedPhones = (records) => dropShared(records, "phone");
+  const dropRepeatedNames = (records) => dropShared(records, "name");
+
   const csvCell = (value) => {
     const text = String(value ?? "");
     return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
   };
   const toCsv = (rows) => rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
 
+  // vCard 3.0 is what Google Contacts, Outlook, Apple Contacts and most CRMs
+  // import directly, so a list leaves this tool without a column mapping.
+  const vcardEscape = (value) => String(value ?? "").replace(/\\/g, "\\\\").replace(/\r?\n/g, "\\n").replace(/,/g, "\\,").replace(/;/g, "\\;");
+  const vcardOf = (records) =>
+    records
+      .map((record) => {
+        const { first, last } = splitName(record.name ?? "");
+        return [
+          "BEGIN:VCARD",
+          "VERSION:3.0",
+          `FN:${vcardEscape(record.name || record.email)}`,
+          record.name ? `N:${vcardEscape(last)};${vcardEscape(first)};;;` : "",
+          record.company ? `ORG:${vcardEscape(record.company)}` : "",
+          record.phone ? `TEL;TYPE=WORK,VOICE:${vcardEscape(record.phone)}` : "",
+          `EMAIL;TYPE=INTERNET:${record.email}`,
+          record.link ? `URL:${vcardEscape(record.link)}` : "",
+          "END:VCARD",
+        ]
+          .filter(Boolean)
+          .join("\r\n");
+      })
+      .join("\r\n");
+
   if (globalThis.__BL_TEST__) {
-    globalThis.__BL_TEST__.emails = { emailsIn, normaliseEmail, decodeCfEmail, phoneIn, splitName, dedupe, toCsv };
+    globalThis.__BL_TEST__.emails = { emailsIn, normaliseEmail, unmask, decodeCfEmail, phoneIn, splitName, isName, isRole, dedupe, dropSharedPhones, dropRepeatedNames, toCsv, vcardOf };
     return;
   }
 
-  const clean = (value) => String(value ?? "").replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
   const textOf = (element) => (element ? clean(element.innerText || element.textContent) : "");
-  const isName = (text) => Boolean(text) && text.length <= 56 && !/[@\d]/.test(text) && /^[\p{L}][\p{L}'’.-]*(?:\s+[\p{L}][\p{L}'’.-]*){0,3}$/u.test(text);
   const skip = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "SVG", "CANVAS", "TEXTAREA", "SELECT", "OPTION"]);
-  const NAME_SELECTORS = ['[itemprop="name"]', 'h1', 'h2', 'h3', 'h4', 'h5', 'strong', 'b'];
+  // h1 and h2 are page and section titles — "Staff and Board", "GNU's Who" — so
+  // they are never a person. A name inside a card is h3 or lower, or bold text.
+  const NAME_SELECTORS = ['[itemprop="name"]', "h3", "h4", "h5", "h6", "strong", "b"];
   const COMPANY_SELECTORS = ['[itemprop="worksFor"]', '[itemprop="jobTitle"]', '[itemprop="affiliation"]', '[class*="company" i]', '[class*="organisation" i]', '[class*="organization" i]', '[class*="employer" i]', '[class*="job-title" i]'];
   const COMPANY_LABEL = /^(company|organi[sz]ation|employer|role|title|job title|position)\b/i;
   const NAME_LABEL = /^(name|contact|person|full name|owner|author)\b/i;
-  const PHONE_LABEL = /^(phone|tel|telephone|mobile|cell|call)\b/i;
-  const RECORD_TAGS = "tr,li,article,address,dd,figure";
+  const RECORD_TAGS = "tr,li,article,address";
+  const addressesIn = (element) =>
+    new Set([...emailsIn(element.innerText || element.textContent || ""), ...[...element.querySelectorAll('a[href^="mailto:" i]')].map((a) => normaliseEmail(a.getAttribute("href"))).filter(Boolean)]).size;
 
-  // The block a tool should treat as one person: a table row, a list item, an
-  // address block, or the nearest ancestor whose siblings look the same.
+  // The block one person occupies: a table row, a list item, an address block,
+  // or the outermost repeating ancestor that has not swallowed its neighbours.
   function recordFor(node) {
-    const tagged = node.closest(RECORD_TAGS);
-    if (tagged && tagged.tagName !== "DD") return tagged;
+    const tagged = node.closest?.(RECORD_TAGS);
+    if (tagged) return tagged;
+    const candidates = [];
     let element = node.parentElement;
-    let best = null;
     for (let depth = 0; element && depth < 6; depth += 1, element = element.parentElement) {
       const parent = element.parentElement;
       if (!parent || parent === document.body) break;
       const shape = `${element.tagName}.${element.className}`;
       const twins = [...parent.children].filter((child) => `${child.tagName}.${child.className}` === shape).length;
-      // Keep climbing: the card that repeats is a better record than the
-      // paragraph inside it, which repeats only because the card has two.
-      if (twins > 1 && parent.children.length <= 40) best = element;
+      if (twins > 1 && parent.children.length <= 40) candidates.push(element);
     }
-    return best ?? node.closest("p,div,section") ?? node.parentElement ?? document.body;
+    // Outermost wins, unless it holds several contacts; then the inner block is
+    // the record and a page-wide switchboard phone stays out of every row.
+    for (let index = candidates.length - 1; index >= 0; index -= 1) if (addressesIn(candidates[index]) <= 2) return candidates[index];
+    if (candidates.length) return candidates[0];
+    // Nothing repeats. Take the smallest ancestor that still reads as one
+    // contact, so a wrapper holding the page heading is not the record.
+    let small = node.nodeType === 1 ? node : node.parentElement;
+    for (let walk = small?.parentElement; walk && walk !== document.body; walk = walk.parentElement) {
+      if (clean(walk.innerText || walk.textContent || "").length > 180) break;
+      small = walk;
+    }
+    return small ?? document.body;
   }
 
-  // Column labels turn a repeating row into repeating attributes: the header
-  // says which cell is the name, rather than guessing from its shape.
+  // A header row turns a table into repeating attributes: the label says which
+  // cell is the name, instead of guessing from its shape.
   function labelFor(cell) {
     const row = cell.closest("tr");
     const table = row?.closest("table");
-    if (!row || !table) return "";
-    const header = table.tHead?.rows?.[0] ?? table.rows[0];
-    if (!header || header === row) return "";
+    const header = table?.tHead?.rows?.[0] ?? table?.rows?.[0];
+    if (!row || !header || header === row) return "";
     return clean(header.cells[cell.cellIndex]?.innerText).toLowerCase();
   }
 
   function fromLabel(record, pattern) {
     for (const cell of record.querySelectorAll("td,dd,span,div")) {
-      const label = labelFor(cell) || clean(cell.previousElementSibling?.innerText).toLowerCase();
+      const labelled = labelFor(cell);
+      const label = labelled || clean(cell.previousElementSibling?.innerText).toLowerCase();
       if (!label || !pattern.test(label)) continue;
-      const value = labelFor(cell) ? textOf(cell) : textOf(cell.nextElementSibling ?? cell);
+      // A dd holds its own value; a span or td after a label holds the next one.
+      const value = labelled || cell.tagName === "DD" ? textOf(cell) : textOf(cell.nextElementSibling ?? cell);
       if (value && !emailsIn(value).length) return value;
     }
     return "";
@@ -155,6 +236,28 @@
     return "";
   }
 
+  // A contact's name often sits in the sibling above the address — FSF writes
+  // <h3>Name, Title</h3> followed by <p><b>address</b></p> — so it is looked for
+  // there when the block itself holds nothing but the address.
+  function nearbyPerson(record) {
+    let node = record;
+    for (let step = 0; step < 3; step += 1) {
+      const prev = node.previousElementSibling;
+      if (!prev || addressesIn(prev) > 0) break;
+      const inner = prev.querySelector?.("h3,h4,h5,h6,strong,b");
+      for (const text of [textOf(prev), inner ? textOf(inner) : ""]) {
+        if (!text) continue;
+        const parts = text.split(",");
+        const head = parts[0].trim();
+        const tail = parts.slice(1).join(",").trim();
+        const name = isName(text) ? text : isName(head) ? head : "";
+        if (name) return { name, role: isRole(tail) ? tail : "" };
+      }
+      node = prev;
+    }
+    return { name: "", role: "" };
+  }
+
   function linkFor(record) {
     for (const anchor of record.querySelectorAll('a[href^="http"]')) {
       const href = anchor.getAttribute("href") ?? "";
@@ -164,39 +267,49 @@
   }
 
   function fieldsFor(record, hit) {
-    const anchorName = hit.node?.tagName === "A" ? textOf(hit.node) : "";
-    const guess = [anchorName, hit.name, firstText(record, NAME_SELECTORS), fromLabel(record, NAME_LABEL)].find(isName) ?? "";
-    const company = fromLabel(record, COMPANY_LABEL) || firstText(record, COMPANY_SELECTORS);
-    const phone = phoneIn(record.innerText || record.textContent || "");
-    return { name: guess, company, phone, link: linkFor(record) };
+    const node = hit.node;
+    const anchorText = node?.tagName === "A" ? textOf(node) : "";
+    const labelled = clean(node?.getAttribute?.("aria-label") || node?.getAttribute?.("title") || "");
+    const stripped = labelled.replace(/^(?:e-?mail|contact|send (?:an )?e-?mail to|write to)\s*:?\s*/i, "");
+    // A block holding several addresses is a list, not one contact: nothing
+    // inside it can be trusted to belong to this row, so only the address and
+    // the phone stay. This is what stops a whole page borrowing one name.
+    const single = addressesIn(record) <= 2;
+    const candidates = single
+      ? [anchorText, stripped, labelled, hit.name, firstText(record, NAME_SELECTORS), fromLabel(record, NAME_LABEL)].filter(Boolean)
+      : [];
+    const near = candidates.some(isName) ? { name: "", role: "" } : nearbyPerson(record);
+    return {
+      name: candidates.find(isName) ?? near.name,
+      company: fromLabel(record, COMPANY_LABEL) || firstText(record, COMPANY_SELECTORS) || candidates.find(isRole) || near.role || "",
+      phone: phoneIn(record.innerText || record.textContent || "") || clean(hit.phone ?? ""),
+      link: linkFor(record),
+    };
   }
 
   function collect() {
     const hits = [];
-    const seen = new Set();
-    const push = (email, node, name) => {
-      if (!email || seen.has(`${email}:${hits.length}`)) return;
-      hits.push({ email, node, name: name ?? "" });
-    };
+    const push = (email, node, extra) => email && hits.push({ email, node, ...extra });
     for (const anchor of document.querySelectorAll('a[href^="mailto:" i]')) {
-      const email = normaliseEmail(anchor.getAttribute("href"));
-      if (email) push(email, anchor, "");
+      const href = anchor.getAttribute("href") ?? "";
+      for (const part of href.replace(/^mailto:/i, "").split(/[?]/)[0].split(/[,;]/)) push(normaliseEmail(part), anchor);
     }
-    for (const holder of document.querySelectorAll("[data-cfemail]")) {
-      const email = normaliseEmail(decodeCfEmail(holder.getAttribute("data-cfemail")));
-      if (email) push(email, holder, "");
+    for (const holder of document.querySelectorAll("[data-cfemail]")) push(normaliseEmail(decodeCfEmail(holder.getAttribute("data-cfemail"))), holder);
+    // Cloudflare's other form is a link to /cdn-cgi/l/email-protection#<hex>.
+    for (const anchor of document.querySelectorAll('a[href*="cdn-cgi/l/email-protection#"]')) {
+      const hash = (anchor.getAttribute("href") ?? "").split("#")[1] ?? "";
+      push(normaliseEmail(decodeCfEmail(hash)), anchor);
     }
     for (const field of document.querySelectorAll('[itemprop="email"], input[type="email"]')) {
-      const email = normaliseEmail(field.getAttribute("content") || field.value || textOf(field));
-      if (email) push(email, field, "");
+      push(normaliseEmail(field.getAttribute("content") || field.value || textOf(field)), field);
     }
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
       acceptNode: (node) =>
-        node.nodeValue?.includes("@") && !skip.has(node.parentElement?.tagName ?? "") && !node.parentElement?.closest("a[href^='mailto:' i]")
+        /@|[[(]\s*at\s*[\])]/i.test(node.nodeValue ?? "") && !skip.has(node.parentElement?.tagName ?? "") && !node.parentElement?.closest('a[href^="mailto:" i]')
           ? NodeFilter.FILTER_ACCEPT
           : NodeFilter.FILTER_SKIP,
     });
-    for (let node; (node = walker.nextNode()); ) for (const email of emailsIn(node.nodeValue)) push(email, node.parentElement, "");
+    for (let node; (node = walker.nextNode()); ) for (const email of emailsIn(node.nodeValue)) push(email, node.parentElement);
 
     for (const script of document.querySelectorAll('script[type="application/ld+json"]')) {
       let data;
@@ -244,17 +357,15 @@
     status.dataset.kind = "ok";
   };
 
-  const records = dedupe(
-    collect().map((hit) => {
-      const fields = fieldsFor(recordFor(hit.node), hit);
-      return {
-        email: hit.email,
-        name: hit.name || fields.name,
-        company: hit.company || fields.company,
-        phone: hit.phone || fields.phone,
-        link: fields.link,
-      };
-    }),
+  const records = dropRepeatedNames(
+    dropSharedPhones(
+      dedupe(
+        collect().map((hit) => {
+          const fields = fieldsFor(recordFor(hit.node), hit);
+          return { email: hit.email, name: hit.name || fields.name, company: hit.company || fields.company, phone: hit.phone || fields.phone, link: fields.link };
+        }),
+      ),
+    ),
   );
   document.getElementById(ID)?.remove();
   if (!records.length) {
@@ -262,27 +373,30 @@
     return;
   }
 
-  const rowsOf = () =>
-    records.map((record, index) => {
-      const row = host.shadowRoot.querySelector(`[data-row="${index}"]`);
-      const name = row.querySelector('[data-field="name"]').value;
-      const company = row.querySelector('[data-field="company"]').value;
-      const { first, last } = splitName(name);
-      return { checked: row.querySelector("input[type=checkbox]").checked, cells: [record.email, first, last, company, record.phone, record.link] };
-    });
-  const csvOf = () => toCsv([["Email", "First", "Last", "Company", "Phone", "Link"], ...rowsOf().filter((row) => row.checked).map((row) => row.cells)]);
-  const addressesOf = () => rowsOf().filter((row) => row.checked).map((row) => row.cells[0]).join(", ");
-
   const host = document.createElement("div");
   host.id = ID;
   host.style.cssText = "position:fixed;inset:0;z-index:2147483647";
   const root = host.attachShadow({ mode: "open" });
+  const rowsOf = () =>
+    records.map((record, index) => {
+      const row = root.querySelector(`[data-row="${index}"]`);
+      const { first, last } = splitName(row.querySelector('[data-field="name"]').value);
+      return {
+        checked: row.querySelector("input[type=checkbox]").checked,
+        cells: [record.email, first, last, row.querySelector('[data-field="company"]').value, record.phone, record.link],
+      };
+    });
+  const picked = () => rowsOf().filter((row) => row.checked);
+  const csvOf = () => toCsv([["Email", "First", "Last", "Company", "Phone", "Link"], ...picked().map((row) => row.cells)]);
+  const vcfOf = () => vcardOf(picked().map((row) => ({ email: row.cells[0], name: [row.cells[1], row.cells[2]].filter(Boolean).join(" "), company: row.cells[3], phone: row.cells[4], link: row.cells[5] })));
+  const addressesOf = () => picked().map((row) => row.cells[0]).join(", ");
+
   const named = records.filter((record) => record.name).length;
   root.innerHTML = `<style>
     :host{color-scheme:light dark;font:14px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
     *{box-sizing:border-box}
     .scrim{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:22px;background:rgba(0,0,0,.52)}
-    .panel{width:min(860px,100%);max-height:min(780px,calc(100vh - 44px));display:flex;flex-direction:column;background:#fff;color:#111;border:1px solid #111;box-shadow:0 24px 80px rgba(0,0,0,.35)}
+    .panel{width:min(880px,100%);max-height:min(780px,calc(100vh - 44px));display:flex;flex-direction:column;background:#fff;color:#111;border:1px solid #111;box-shadow:0 24px 80px rgba(0,0,0,.35)}
     @media(prefers-color-scheme:dark){.panel{background:#111;color:#f5f5f5;border-color:#f5f5f5}.scrim{background:rgba(0,0,0,.72)}}
     header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:18px 20px 14px;border-bottom:1px solid #bbb}
     @media(prefers-color-scheme:dark){header{border-color:#3a3a3a}}
@@ -298,7 +412,7 @@
     td{padding:6px 8px 6px 0;border-bottom:1px solid #eee;vertical-align:top}
     @media(prefers-color-scheme:dark){td{border-color:#262626}}
     td.email{font-weight:600;white-space:nowrap}
-    .seen{margin-left:6px;font:10px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;opacity:.5}
+    td.email[data-seen]::after{content:attr(data-seen);margin-left:6px;font:10px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;opacity:.45;font-weight:400}
     input[type=text]{width:100%;min-width:80px;padding:4px 6px;border:1px solid #d5d5d5;background:transparent;color:inherit;font:inherit}
     input[type=text]:hover{border-color:#bbb}
     @media(prefers-color-scheme:dark){input[type=text]{border-color:#3a3a3a}input[type=text]:hover{border-color:#777}}
@@ -327,13 +441,14 @@
           <thead><tr><th><input type="checkbox" checked aria-label="Select all" /></th><th>Email</th><th>Name</th><th class="hide-small">Company / role</th><th class="hide-small">Phone</th><th class="hide-small">Link</th></tr></thead>
           <tbody></tbody>
         </table>
-        <p class="status" role="status" aria-live="polite">Edit a name or company before copying; only ticked rows are exported.</p>
+        <p class="status" role="status" aria-live="polite">Edit a name or company before copying; only ticked rows are exported. CSV maps to platform import columns, vCard imports into any address book.</p>
       </div>
       <footer>
         <button class="toggle" type="button" data-toggle>Deselect all</button>
         <div class="actions">
           <button class="btn" type="button" data-copy="addresses">Copy addresses</button>
-          <button class="btn" type="button" data-download>Download .csv</button>
+          <button class="btn" type="button" data-download="vcf">Download .vcf</button>
+          <button class="btn" type="button" data-download="csv">Download .csv</button>
           <button class="btn primary" type="button" data-copy="csv">Copy CSV</button>
         </div>
       </footer>
@@ -355,12 +470,8 @@
     const email = document.createElement("td");
     email.className = "email";
     email.textContent = record.email;
-    if (record.seen > 1) {
-      const badge = document.createElement("span");
-      badge.className = "seen";
-      badge.textContent = `×${record.seen}`;
-      email.appendChild(badge);
-    }
+    // The count is decoration, not text: ::after keeps it out of a selection.
+    if (record.seen > 1) email.dataset.seen = `×${record.seen}`;
     row.appendChild(email);
     for (const [field, value] of [["name", record.name], ["company", record.company]]) {
       const cell = document.createElement("td");
@@ -403,12 +514,12 @@
       close();
     }
   };
-  const download = () => {
-    const blob = new Blob([csvOf()], { type: "text/csv;charset=utf-8" });
+  const save = (text, extension, type) => {
+    const blob = new Blob([text], { type });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = `contacts-${location.hostname || "page"}.csv`;
+    anchor.download = `contacts-${location.hostname || "page"}.${extension}`;
     anchor.click();
     setTimeout(() => URL.revokeObjectURL(url), 4000);
   };
@@ -417,17 +528,18 @@
   root.querySelector(".scrim").addEventListener("click", (event) => {
     if (event.target === root.querySelector(".scrim")) close();
   });
-  root.querySelector("[data-download]").addEventListener("click", download);
+  root.querySelector("[data-download='csv']").addEventListener("click", () => save(csvOf(), "csv", "text/csv;charset=utf-8"));
+  root.querySelector("[data-download='vcf']").addEventListener("click", () => save(vcfOf(), "vcf", "text/vcard;charset=utf-8"));
   root.querySelector("[data-copy='csv']").addEventListener("click", () => copy(csvOf(), "CSV", status));
   root.querySelector("[data-copy='addresses']").addEventListener("click", () => copy(addressesOf(), "Addresses", status));
   root.querySelector("[data-toggle]").addEventListener("click", (event) => {
     const boxes = [...root.querySelectorAll("tbody input[type=checkbox]")];
-    const target = !boxes.every((box) => box.checked);
-    boxes.forEach((box) => (box.checked = target));
+    const target = !boxes.every((input) => input.checked);
+    boxes.forEach((input) => (input.checked = target));
     event.target.textContent = target ? "Deselect all" : "Select all";
   });
   root.querySelector("thead input[type=checkbox]").addEventListener("change", (event) => {
-    root.querySelectorAll("tbody input[type=checkbox]").forEach((box) => (box.checked = event.target.checked));
+    root.querySelectorAll("tbody input[type=checkbox]").forEach((input) => (input.checked = event.target.checked));
   });
   document.addEventListener("keydown", onKey, true);
   (document.body || document.documentElement).appendChild(host);
