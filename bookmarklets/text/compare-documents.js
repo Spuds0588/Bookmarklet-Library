@@ -899,6 +899,11 @@
     .chip{border:1px solid #bbb;background:transparent;color:inherit;padding:4px 8px;font:11px/1.2 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;cursor:pointer}
     .chip:hover{border-color:currentColor}
     @media(prefers-color-scheme:dark){.chip{border-color:#3a3a3a}}
+    .drop{width:100%;border:1px dashed #bbb;background:transparent;color:inherit;padding:6px 8px;font:11px/1.35 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.03em;text-align:left;cursor:pointer}
+    .drop:hover{border-color:currentColor}
+    .side.over textarea,.side.over .drop{border-color:currentColor;border-style:dashed}
+    .side.over .drop{background:#f2efe9}
+    @media(prefers-color-scheme:dark){.drop{border-color:#3a3a3a}.side.over .drop{background:#1b1b1b}}
     .options{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px}
     .options label{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
     .options input{margin:0;accent-color:#111}
@@ -946,7 +951,7 @@
       </header>
       <div class="body">
         <div class="sides">
-          <div class="side">
+          <div class="side" data-side="a">
             <div class="side-head"><span class="tag">A</span><span class="picked" data-name="a">Nothing loaded</span></div>
             <textarea data-input="a" spellcheck="false" aria-label="Document A" placeholder="Paste version A, or drop a text file or PDF"></textarea>
             <div class="side-foot">
@@ -954,14 +959,16 @@
               <button class="chip" type="button" data-file="a">Choose a file…</button>
               <input type="file" data-picker="a" hidden>
             </div>
+            <button class="drop" type="button" data-drop="a">Drop a PDF or text file here</button>
           </div>
-          <div class="side">
+          <div class="side" data-side="b">
             <div class="side-head"><span class="tag">B</span><span class="picked" data-name="b">Nothing loaded</span></div>
             <textarea data-input="b" spellcheck="false" aria-label="Document B" placeholder="Paste version B, or drop a text file or PDF"></textarea>
             <div class="side-foot">
               <button class="chip" type="button" data-file="b">Choose a file…</button>
               <input type="file" data-picker="b" hidden>
             </div>
+            <button class="drop" type="button" data-drop="b">Drop a PDF or text file here</button>
           </div>
         </div>
         <div class="options" role="group" aria-label="Ignore when comparing">
@@ -1176,23 +1183,48 @@
     fill(side, text, file.name, `${file.name} loaded into ${side.toUpperCase()}.`);
   };
 
+  // A drop from a mail client's attachment is a File, so it needs no folder
+  // grant — the whole side is the target, not just the textarea.
+  const runDrop = (event, side) => {
+    event.preventDefault();
+    const transfer = event.dataTransfer;
+    const file = transfer?.files?.[0] ?? [...(transfer?.items ?? [])].find((item) => item.kind === "file")?.getAsFile();
+    if (file) {
+      load(file, side);
+      return;
+    }
+    if (transfer && [...transfer.types].some((type) => /url|string/i.test(type))) {
+      say("That drop carried a link, not the file. Save the attachment, then drop the file itself.", "error");
+    }
+  };
+
   for (const side of ["a", "b"]) {
     const input = side === "a" ? inputA : inputB;
+    const zone = root.querySelector(`[data-side="${side}"]`);
+    let depth = 0;
     input.addEventListener("input", () => noteName(side));
     root.querySelector(`[data-file="${side}"]`).addEventListener("click", () => pickers[side].click());
+    root.querySelector(`[data-drop="${side}"]`).addEventListener("click", () => pickers[side].click());
     pickers[side].addEventListener("change", () => {
       load(pickers[side].files?.[0], side);
       pickers[side].value = "";
     });
-    input.addEventListener("dragover", (event) => {
+    zone.addEventListener("dragenter", (event) => {
       event.preventDefault();
-      input.classList.add("dropping");
+      depth += 1;
+      zone.classList.add("over");
     });
-    input.addEventListener("dragleave", () => input.classList.remove("dropping"));
-    input.addEventListener("drop", (event) => {
-      event.preventDefault();
-      input.classList.remove("dropping");
-      load(event.dataTransfer?.files?.[0], side);
+    zone.addEventListener("dragover", (event) => event.preventDefault());
+    zone.addEventListener("dragleave", () => {
+      depth -= 1;
+      if (depth > 0) return;
+      depth = 0;
+      zone.classList.remove("over");
+    });
+    zone.addEventListener("drop", (event) => {
+      depth = 0;
+      zone.classList.remove("over");
+      runDrop(event, side);
     });
   }
 
@@ -1255,13 +1287,13 @@
       pickers.a.click();
       return;
     }
-    say(`This tab is ${name}. Reading it from the folder it lives in…`);
+    say(`This tab is ${name}. Choose the folder that holds it, then Allow; Chrome reads this PDF from that folder from now on.`);
     let file = null;
     try {
       file = await folderFile(name, true);
     } catch { /* the folder picker was dismissed */ }
     if (!file) {
-      say(`A bookmarklet cannot read the PDF this tab is showing. In Chrome or Edge, grant the folder that holds ${name} once and later clicks read it on their own — or choose the PDF itself.`, "error");
+      say(`A bookmarklet cannot read the PDF this tab is showing. Grant the folder that holds ${name} once — Chrome refuses some folders, so pick the one the PDF sits in — or choose the PDF itself.`, "error");
       return;
     }
     await load(file, "a");
