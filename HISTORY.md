@@ -2,6 +2,14 @@
 
 What has been done, in order. Newest entries first.
 
+## Two versions of one document, compared by the field that changed
+
+- **🔍 Compare Two Documents** (`text`) takes two inputs — paste, drop a text file, or take the current page's visible text — and compares them inside the tab. Nothing is fetched, uploaded or opened in a second tab, so it works on a statement behind a login and a contract on a local disk.
+- **Fields first.** When both sides read as `label: value` lines or table rows, rows are matched by label, so one added field does not shift every row under it and a repeated `Fee` stays two fees. Prose falls back to a line diff that pairs a replacement instead of showing a delete beside an insert.
+- **Only the words that changed are marked**, inside the field or the line, with the old wording struck and the new wording inverted.
+- **Four switches decide what counts as a difference:** whitespace, case, page furniture (page numbers, print stamps, a date on a line of its own) and currency formatting, so `$10,000.00`, `10000 USD` and `€ 1,234.50` compare as one amount while the original text stays on screen.
+- Alignment is capped at four million line pairs; past that the middle is reported as one block of change rather than freezing the tab, and past 300,000 characters a side is truncated with the status line saying so. A PDF cannot be read from the page, so the panel asks for its text instead.
+
 ## A download shelf beside the partner portal
 
 - **📥 Build a download shelf on Page** (`devtools`) writes a personal bookmarklet for one run: download → unzip → partner page → upload. The wizard takes the portals as `Name | URL` lines (or bare URLs that name themselves after their host) and a tick box that opens the first partner the moment a download is caught.

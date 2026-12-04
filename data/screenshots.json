@@ -1,7 +1,7 @@
 {
   "width": 1200,
   "height": 750,
-  "generated": "2026-12-03",
+  "generated": "2026-12-04",
   "tools": {
     "record-audio": {
       "file": "screenshots/record-audio.png",
@@ -83,6 +83,11 @@
     },
     "advanced-find": {
       "file": "screenshots/advanced-find.png",
+      "changed": true,
+      "steps": 2
+    },
+    "compare-documents": {
+      "file": "screenshots/compare-documents.png",
       "changed": true,
       "steps": 2
     },

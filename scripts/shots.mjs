@@ -92,6 +92,24 @@ const STEPS = {
   // redaction toast up for a few seconds: drag a region before it fades.
   "pixelate-section": [{ wait: 2400 }, { drag: [280, 320, 780, 580] }, { wait: 250 }],
   "generate-password": [{ wait: 300 }],
+  // The comparator is blank until both sides hold a document. Fill them with the
+  // same certificate on two dates, then run the real Compare button.
+  "compare-documents": [
+    {
+      script: `(() => {
+        const root = document.getElementById("bl-compare-host").shadowRoot;
+        const a = root.querySelector('[data-input="a"]');
+        const b = root.querySelector('[data-input="b"]');
+        a.value = "Account: 30-month certificate\\nMinimum deposit: $10,000.00\\nInterest rate: 4.15%\\nAnnual percentage yield: 4.23%\\nMaturity date: 2028-06-30\\nEarly withdrawal penalty: 6 months of interest";
+        b.value = "Account: 30-month certificate\\nMinimum deposit: $10000\\nInterest rate: 4.25%\\nAnnual percentage yield: 4.23%\\nMaturity date: 2028-07-01\\nEarly withdrawal penalty: 6 months of interest";
+        a.dispatchEvent(new Event("input", { bubbles: true }));
+        b.dispatchEvent(new Event("input", { bubbles: true }));
+        root.querySelector("[data-compare]").click();
+        return true;
+      })()`,
+    },
+    { wait: 300 },
+  ],
   // The shelf builder needs a partner before it hands out a link, and the shot
   // should show a ready shelf rather than an empty form.
   "download-shelf-builder": [
