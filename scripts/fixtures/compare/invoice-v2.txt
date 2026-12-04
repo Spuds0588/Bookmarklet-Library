@@ -1,0 +1,15 @@
+INVOICE
+
+Invoice number        1042
+Invoice date          2026-03-04
+Bill to               Acme Holdings
+Terms                 Net 45
+
+Description | Quantity | Unit price | Amount
+Design sprint | 12 | $150.00 | $1,800.00
+Copy review | 4 | $95.00 | $380.00
+
+Subtotal              $2,180.00
+Tax (8.25%)           $179.85
+Total due             $2,359.85
+Payment due           2026-04-18

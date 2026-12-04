@@ -1,8 +1,8 @@
 /**
  * @name 🔍 Compare Two Documents
  * @category text
- * @description Put two versions of the same document side by side and list the values that differ, with the changed words marked.
- * @tags diff, compare, documents, contract, statement, reconcile, text
+ * @description Put two versions of the same document, or two PDFs, side by side and list the values that differ, with the changed words marked.
+ * @tags diff, compare, documents, pdf, contract, statement, invoice, reconcile, text
  * @traits offline, self-contained, no-cors, private-safe
  * @added 2026-12-04
  * @featured false
@@ -12,23 +12,38 @@
 
   // Everything above the test export is pure: the comparison runs the same in
   // Node and in the page, and only the panel below touches the DOM.
-  const clean = (value) => String(value ?? "").replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
+  // A PDF's own ligatures and soft hyphens are the same letters as the plain
+  // ones, so they are folded before anything is compared.
+  const LIGATURES = { "\ufb00": "ff", "\ufb01": "fi", "\ufb02": "fl", "\ufb03": "ffi", "\ufb04": "ffl", "\ufb05": "st", "\ufb06": "st" };
+  const fold = (value) =>
+    String(value ?? "")
+      .replace(/\u00ad/g, "")
+      .replace(/[\u2010\u2011]/g, "-")
+      .replace(/[\ufb00-\ufb06]/g, (char) => LIGATURES[char]);
+  const clean = (value) => fold(value).replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
   const DEFAULTS = { space: true, case: true, furniture: true, money: true };
   const options = (overrides) => ({ ...DEFAULTS, ...(overrides ?? {}) });
 
   // "$10,000.00", "10000 USD" and "€ 1,234.50" are one amount written three
-  // ways. The mark keeps a currency token from colliding with plain digits.
+  // ways. A statement also prints the same amount without any symbol at all,
+  // in its own currency column, so a bare amount is one too. The mark keeps a
+  // currency token from colliding with plain digits.
   const CURRENCY =
     /(?:[$€£¥]|\b(?:USD|EUR|GBP|CAD|AUD|NZD|CHF|JPY|SEK|NOK|DKK|INR|ZAR|MXN|SGD|HKD)\b)\s*(\d[\d,]*(?:\.\d+)?)|(\d[\d,]*(?:\.\d+)?)\s*(?:[$€£¥]|\b(?:USD|EUR|GBP|CAD|AUD|NZD|CHF|JPY|SEK|NOK|DKK|INR|ZAR|MXN|SGD|HKD)\b)/gi;
+  // Two decimals or a thousands separator, and not a percentage.
+  const BARE_AMOUNT = /(?<![\d.¤])(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+\.\d{2})(?![\d%])/g;
   const amount = (digits) => {
     const value = Number(String(digits).replace(/,/g, ""));
     return Number.isFinite(value) ? String(value) : digits;
   };
-  const money = (text) => String(text ?? "").replace(CURRENCY, (match, before, after) => `¤${amount(before ?? after)}`);
+  const money = (text) =>
+    String(text ?? "")
+      .replace(CURRENCY, (match, before, after) => `¤${amount(before ?? after)}`)
+      .replace(BARE_AMOUNT, (match) => `¤${amount(match)}`);
 
   const normalise = (value, overrides) => {
     const opts = options(overrides);
-    let out = String(value ?? "").replace(/\u00a0/g, " ");
+    let out = fold(value).replace(/\u00a0/g, " ");
     if (opts.space) out = out.replace(/\s+/g, " ").trim();
     if (opts.money) out = money(out);
     if (opts.case) out = out.toLowerCase();
@@ -244,8 +259,608 @@
     return { a: left, b: right };
   };
 
+  /* Reading a PDF -------------------------------------------------------
+     A comparison is only as good as the text handed to it, so a PDF is read
+     here: objects (including compressed object streams), Flate/ASCII streams,
+     fonts with their ToUnicode and Encoding maps, and the text operators in
+     each page's content stream. It is a reader, not a renderer: a scan has no
+     text layer and is reported as such, never guessed at. */
+
+  const latin1 = (bytes) => {
+    let out = "";
+    for (let index = 0; index < bytes.length; index += 0x8000) {
+      out += String.fromCharCode.apply(null, bytes.subarray(index, index + 0x8000));
+    }
+    return out;
+  };
+
+  const WIN_ANSI = {};
+  for (const [code, char] of Object.entries({
+    0x80: "€", 0x82: "‚", 0x83: "ƒ", 0x84: "„", 0x85: "…", 0x86: "†", 0x87: "‡", 0x88: "ˆ", 0x89: "‰",
+    0x8a: "Š", 0x8b: "‹", 0x8c: "Œ", 0x8e: "Ž", 0x91: "‘", 0x92: "’", 0x93: "“", 0x94: "”", 0x95: "•",
+    0x96: "–", 0x97: "—", 0x98: "˜", 0x99: "™", 0x9a: "š", 0x9b: "›", 0x9c: "œ", 0x9e: "ž", 0x9f: "Ÿ",
+  })) {
+    WIN_ANSI[code] = char;
+  }
+
+  // Glyph names from an /Encoding /Differences list, which is how a TeX font
+  // spells its ligatures and punctuation.
+  const GLYPH_NAMES = {
+    space: " ", exclam: "!", quotedbl: '"', numbersign: "#", dollar: "$", percent: "%", ampersand: "&",
+    quotesingle: "'", parenleft: "(", parenright: ")", asterisk: "*", plus: "+", comma: ",", hyphen: "-",
+    period: ".", slash: "/", zero: "0", one: "1", two: "2", three: "3", four: "4", five: "5", six: "6",
+    seven: "7", eight: "8", nine: "9", colon: ":", semicolon: ";", less: "<", equal: "=", greater: ">",
+    question: "?", at: "@", bracketleft: "[", backslash: "\\", bracketright: "]", asciicircum: "^",
+    underscore: "_", grave: "`", braceleft: "{", bar: "|", braceright: "}", asciitilde: "~",
+    quoteright: "’", quoteleft: "‘", quotedblleft: "“", quotedblright: "”", endash: "–", emdash: "—",
+    bullet: "•", ellipsis: "…", trademark: "™", registered: "®", copyright: "©", degree: "°",
+    section: "§", paragraph: "¶", dagger: "†", daggerdbl: "‡", fi: "fi", fl: "fl", ff: "ff", ffi: "ffi", ffl: "ffl",
+    nbspace: " ", periodcentered: "·", multiply: "×", divide: "÷", minus: "−", plusminus: "±",
+    Euro: "€", sterling: "£", yen: "¥", cent: "¢",
+  };
+  for (let index = 0; index < 26; index += 1) {
+    GLYPH_NAMES[String.fromCharCode(65 + index)] = String.fromCharCode(65 + index);
+    GLYPH_NAMES[String.fromCharCode(97 + index)] = String.fromCharCode(97 + index);
+  }
+  const glyphText = (name) => {
+    if (GLYPH_NAMES[name] !== undefined) return GLYPH_NAMES[name];
+    const numbered = /^uni([0-9A-Fa-f]{4})/.exec(name) ?? /^u([0-9A-Fa-f]{4,6})$/.exec(name);
+    if (numbered) return String.fromCodePoint(parseInt(numbered[1], 16));
+    return /^[A-Za-z]$/.test(name) ? name : "";
+  };
+
+  const inflateBytes = async (data) => {
+    for (const format of ["deflate", "deflate-raw"]) {
+      try {
+        const stream = new Response(data).body.pipeThrough(new DecompressionStream(format));
+        return new Uint8Array(await new Response(stream).arrayBuffer());
+      } catch { /* try the next framing */ }
+    }
+    throw new Error("bad Flate stream");
+  };
+
+  const asciiHex = (data) => {
+    const text = latin1(data).replace(/>.*$/s, "").replace(/\s+/g, "");
+    const out = new Uint8Array(Math.floor(text.length / 2));
+    for (let index = 0; index < out.length; index += 1) out[index] = parseInt(text.slice(index * 2, index * 2 + 2), 16) || 0;
+    return out;
+  };
+
+  const ascii85 = (data) => {
+    const text = latin1(data).replace(/^<~/, "").replace(/~>.*$/s, "");
+    const out = [];
+    let group = [];
+    const flush = (digits, count) => {
+      let value = 0;
+      for (const digit of digits) value = value * 85 + digit;
+      const bytes = [(value >>> 24) & 255, (value >>> 16) & 255, (value >>> 8) & 255, value & 255];
+      out.push(...bytes.slice(0, count));
+    };
+    for (const char of text) {
+      if (/\s/.test(char)) continue;
+      if (char === "z" && !group.length) {
+        out.push(0, 0, 0, 0);
+        continue;
+      }
+      group.push(char.charCodeAt(0) - 33);
+      if (group.length === 5) {
+        flush(group, 4);
+        group = [];
+      }
+    }
+    if (group.length) {
+      const count = group.length - 1;
+      while (group.length < 5) group.push(84);
+      flush(group, count);
+    }
+    return Uint8Array.from(out);
+  };
+
+  // PNG row predictors, used by compressed object streams.
+  const unpredict = (data, params) => {
+    const colors = Number((/\/Colors\s+(\d+)/.exec(params) ?? [])[1] ?? 1);
+    const bits = Number((/\/BitsPerComponent\s+(\d+)/.exec(params) ?? [])[1] ?? 8);
+    const columns = Number((/\/Columns\s+(\d+)/.exec(params) ?? [])[1] ?? 1);
+    const bpp = Math.max(1, Math.ceil((colors * bits) / 8));
+    const row = Math.ceil((colors * bits * columns) / 8);
+    if (!row) return data;
+    const rows = Math.floor(data.length / (row + 1));
+    const out = new Uint8Array(rows * row);
+    for (let line = 0; line < rows; line += 1) {
+      const src = line * (row + 1);
+      const dest = line * row;
+      const type = data[src];
+      for (let column = 0; column < row; column += 1) {
+        const raw = data[src + 1 + column];
+        const left = column >= bpp ? out[dest + column - bpp] : 0;
+        const up = line ? out[dest - row + column] : 0;
+        let value = raw;
+        if (type === 1) value += left;
+        else if (type === 2) value += up;
+        else if (type === 3) value += (left + up) >> 1;
+        else if (type === 4) {
+          const corner = line && column >= bpp ? out[dest - row + column - bpp] : 0;
+          const estimate = left + up - corner;
+          const distanceLeft = Math.abs(estimate - left);
+          const distanceUp = Math.abs(estimate - up);
+          const distanceCorner = Math.abs(estimate - corner);
+          value += distanceLeft <= distanceUp && distanceLeft <= distanceCorner ? left : distanceUp <= distanceCorner ? up : corner;
+        }
+        out[dest + column] = value & 255;
+      }
+    }
+    return out;
+  };
+
+  async function decodeStream(pdf, object) {
+    const filters = String(object.dict).match(/\/Filter\s*(\[[^\]]*\]|\/\w+)/)?.[1] ?? "";
+    let data = object.stream;
+    for (const [, name] of filters.matchAll(/\/(\w+)/g)) {
+      if (name === "ASCIIHexDecode" || name === "AHx") data = asciiHex(data);
+      else if (name === "ASCII85Decode" || name === "A85") data = ascii85(data);
+      else if (name === "FlateDecode" || name === "Fl") {
+        data = await inflateBytes(data);
+        const params = /\/DecodeParms\s*<<([^>]*)>>/.exec(object.dict)?.[1];
+        if (Number((/\/Predictor\s+(\d+)/.exec(params ?? "") ?? [])[1] ?? 1) >= 10) data = unpredict(data, params);
+      } else return null;
+    }
+    return data;
+  }
+
+  class Pdf {
+    constructor(buffer) {
+      this.buffer = buffer;
+      this.text = latin1(buffer);
+      this.objects = new Map();
+      const finder = /(\d+)\s+(\d+)\s+obj\b/g;
+      let match;
+      while ((match = finder.exec(this.text))) {
+        const number = Number(match[1]);
+        const start = match.index + match[0].length;
+        const endObj = this.text.indexOf("endobj", start);
+        const stop = endObj === -1 ? this.text.length : endObj;
+        const chunk = this.text.slice(start, stop);
+        const streamAt = chunk.search(/\bstream\r?\n/);
+        let dict = chunk;
+        let stream = null;
+        if (streamAt !== -1) {
+          dict = chunk.slice(0, streamAt);
+          const opener = chunk.slice(streamAt).match(/^stream(\r\n|\n|\r)/)[0].length;
+          const dataStart = start + streamAt + opener;
+          const length = Number((/\/Length\s+(\d+)(?!\s+\d+\s+R)/.exec(dict) ?? [])[1]);
+          const endStream = this.text.lastIndexOf("endstream", stop);
+          let dataEnd = Number.isFinite(length) && length > 0 ? dataStart + length : endStream;
+          if (dataEnd > this.text.length || (endStream !== -1 && dataEnd > endStream)) dataEnd = endStream;
+          if (dataEnd > dataStart) stream = this.buffer.subarray(dataStart, dataEnd);
+        }
+        this.objects.set(number, { dict, stream });
+        finder.lastIndex = stop;
+      }
+    }
+
+    async expand() {
+      // PDF 1.5 packs the page tree and fonts into /Type /ObjStm streams.
+      const packed = [...this.objects].filter(([, object]) => /\/Type\s*\/ObjStm/.test(object.dict) && object.stream);
+      for (const [number, object] of packed) {
+        let data = null;
+        try {
+          data = await decodeStream(this, object);
+        } catch { continue; }
+        if (!data) continue;
+        const text = latin1(data);
+        const count = Number((/\/N\s+(\d+)/.exec(object.dict) ?? [])[1] ?? 0);
+        const first = Number((/\/First\s+(\d+)/.exec(object.dict) ?? [])[1] ?? 0);
+        const header = text.slice(0, first).trim().split(/\s+/).map(Number);
+        for (let index = 0; index < count; index += 1) {
+          const inner = header[index * 2];
+          const offset = header[index * 2 + 1];
+          if (!Number.isFinite(inner) || !Number.isFinite(offset)) break;
+          const next = header[(index + 1) * 2 + 1] ?? text.length - first;
+          if (!this.objects.has(inner)) this.objects.set(inner, { dict: text.slice(first + offset, first + next), stream: null });
+        }
+      }
+    }
+
+    get(number) {
+      return this.objects.get(number) ?? null;
+    }
+  }
+
+  const parseCMap = (text) => {
+    const map = new Map();
+    const asText = (hex) => {
+      let out = "";
+      for (let index = 0; index + 4 <= hex.trim().length + 1; index += 4) {
+        const code = parseInt(hex.trim().slice(index, index + 4), 16);
+        if (Number.isFinite(code)) out += String.fromCharCode(code);
+      }
+      return out;
+    };
+    for (const block of text.matchAll(/beginbfchar([\s\S]*?)endbfchar/g)) {
+      for (const pair of block[1].matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g)) {
+        const code = parseInt(pair[1], 16);
+        if (Number.isFinite(code)) map.set(code, asText(pair[2]));
+      }
+    }
+    for (const block of text.matchAll(/beginbfrange([\s\S]*?)endbfrange/g)) {
+      for (const row of block[1].matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*(?:<([0-9A-Fa-f]+)>|\[([^\]]*)\])/g)) {
+        const low = parseInt(row[1], 16);
+        const high = parseInt(row[2], 16);
+        if (!Number.isFinite(low) || !Number.isFinite(high) || high < low || high - low > 65535) continue;
+        if (row[3]) {
+          const start = parseInt(row[3], 16);
+          for (let code = low; code <= high; code += 1) map.set(code, String.fromCharCode(start + (code - low)));
+        } else {
+          [...(row[4] ?? "").matchAll(/<([0-9A-Fa-f]+)>/g)]
+            .map((entry) => parseInt(entry[1], 16))
+            .forEach((value, index) => {
+              if (low + index <= high) map.set(low + index, String.fromCharCode(value));
+            });
+        }
+      }
+    }
+    return map;
+  };
+
+  const fontFor = async (pdf, number) => {
+    const object = pdf.get(number);
+    if (!object) return null;
+    const dict = object.dict;
+    const font = { twoByte: /\/Subtype\s*\/Type0/.test(dict), map: null, widths: null, cid: null, first: 0 };
+    const toUnicode = /\/ToUnicode\s+(\d+)\s+\d+\s+R/.exec(dict);
+    if (toUnicode) {
+      const cmap = pdf.get(Number(toUnicode[1]));
+      if (cmap?.stream) {
+        try {
+          const data = await decodeStream(pdf, cmap);
+          if (data) font.map = parseCMap(latin1(data));
+        } catch { /* an unreadable map leaves the bytes to WinAnsi */ }
+      }
+    }
+    if (!font.map) {
+      // /Encoding is often an indirect object holding the Differences list.
+      let encoding = dict;
+      const reference = /\/Encoding\s+(\d+)\s+\d+\s+R/.exec(dict);
+      const indirect = reference ? pdf.get(Number(reference[1])) : null;
+      if (indirect) encoding = indirect.dict;
+      const differences = /\/Differences\s*\[([^\]]*)\]/.exec(encoding)?.[1];
+      if (differences) {
+        const table = new Map();
+        let code = 0;
+        for (const token of differences.match(/\/\w+|\d+/g) ?? []) {
+          if (/^\d+$/.test(token)) code = Number(token);
+          else {
+            table.set(code, glyphText(token.slice(1)));
+            code += 1;
+          }
+        }
+        font.map = table;
+      }
+    }
+    const firstChar = /\/FirstChar\s+(\d+)/.exec(dict);
+    if (firstChar) font.first = Number(firstChar[1]);
+    const widths = /\/Widths\s*\[([^\]]*)\]/.exec(dict)?.[1];
+    if (widths) font.widths = widths.trim().split(/\s+/).map(Number);
+    const w = /\/W\s*\[([^\]]*)\]/.exec(dict)?.[1];
+    if (w) {
+      font.cid = new Map();
+      let code = null;
+      for (const token of w.match(/\[[^\]]*\]|\d+/g) ?? []) {
+        if (token.startsWith("[")) {
+          const list = token.slice(1, -1).trim().split(/\s+/).map(Number).filter(Number.isFinite);
+          list.forEach((value, index) => font.cid.set((code ?? 0) + index, value));
+          code = null;
+        } else code = Number(token);
+      }
+    }
+    return font;
+  };
+
+  const textOf = (font, bytes) => {
+    let out = "";
+    const step = font?.twoByte ? 2 : 1;
+    for (let index = 0; index + step <= bytes.length; index += step) {
+      const code = step === 2 ? (bytes[index] << 8) | bytes[index + 1] : bytes[index];
+      if (font?.map?.has(code)) out += font.map.get(code);
+      else if (step === 2 && font?.map) continue;
+      else out += WIN_ANSI[code] ?? String.fromCharCode(code);
+    }
+    return out.replace(/[\u0000-\u001f\u007f]/g, "");
+  };
+
+  const widthOf = (font, code) => {
+    if (font?.cid?.has(code)) return font.cid.get(code) / 1000;
+    if (font?.widths) {
+      const value = font.widths[code - font.first];
+      if (Number.isFinite(value)) return value / 1000;
+    }
+    return 0.5;
+  };
+
+  // A content stream lexer: strings, hex strings, numbers, names and operators.
+  function* streamTokens(text) {
+    let index = 0;
+    const space = (char) => char === " " || char === "\n" || char === "\r" || char === "\t" || char === "\f" || char === "\0";
+    while (index < text.length) {
+      const char = text[index];
+      if (space(char)) {
+        index += 1;
+        continue;
+      }
+      if (char === "%") {
+        while (index < text.length && text[index] !== "\n" && text[index] !== "\r") index += 1;
+        continue;
+      }
+      if (char === "(") {
+        index += 1;
+        const out = [];
+        let depth = 1;
+        while (index < text.length && depth > 0) {
+          const current = text[index];
+          if (current === "\\") {
+            const next = text[index + 1];
+            index += 2;
+            if (next === "n") out.push(10);
+            else if (next === "r") out.push(13);
+            else if (next === "t") out.push(9);
+            else if (next === "b") out.push(8);
+            else if (next === "f") out.push(12);
+            else if (next === "\n") { /* line continuation */ }
+            else if (next === "\r") {
+              if (text[index] === "\n") index += 1;
+            } else if (/[0-7]/.test(next)) {
+              let digits = next;
+              while (digits.length < 3 && /[0-7]/.test(text[index])) digits += text[index++];
+              out.push(parseInt(digits, 8) & 255);
+            } else out.push(next.charCodeAt(0) & 255);
+            continue;
+          }
+          if (current === "(") depth += 1;
+          if (current === ")" && --depth === 0) {
+            index += 1;
+            break;
+          }
+          out.push(current.charCodeAt(0) & 255);
+          index += 1;
+        }
+        yield { t: "str", v: Uint8Array.from(out) };
+        continue;
+      }
+      if (char === "<" && text[index + 1] === "<") {
+        index += 2;
+        let depth = 1;
+        while (index < text.length && depth > 0) {
+          if (text[index] === "<" && text[index + 1] === "<") {
+            depth += 1;
+            index += 2;
+          } else if (text[index] === ">" && text[index + 1] === ">") {
+            depth -= 1;
+            index += 2;
+          } else index += 1;
+        }
+        yield { t: "dict" };
+        continue;
+      }
+      if (char === "<") {
+        const end = text.indexOf(">", index);
+        let hex = text.slice(index + 1, end === -1 ? text.length : end).replace(/\s+/g, "");
+        if (hex.length % 2) hex += "0";
+        const bytes = new Uint8Array(hex.length / 2);
+        for (let at = 0; at < bytes.length; at += 1) bytes[at] = parseInt(hex.slice(at * 2, at * 2 + 2), 16) || 0;
+        yield { t: "str", v: bytes };
+        index = end === -1 ? text.length : end + 1;
+        continue;
+      }
+      if (char === "[" || char === "]") {
+        yield { t: char };
+        index += 1;
+        continue;
+      }
+      if (char === "/") {
+        let name = "";
+        index += 1;
+        while (index < text.length && !space(text[index]) && !"[]/<>(){}%".includes(text[index])) name += text[index++];
+        yield { t: "name", v: name };
+        continue;
+      }
+      if (char === "'" || char === '"') {
+        yield { t: "op", v: char };
+        index += 1;
+        continue;
+      }
+      let word = "";
+      while (index < text.length && !space(text[index]) && !"[]/<>(){}%".includes(text[index])) word += text[index++];
+      if (!word) {
+        index += 1;
+        continue;
+      }
+      if (/^[+-]?(\d+\.?\d*|\.\d+)$/.test(word)) yield { t: "num", v: Number(word) };
+      else yield { t: "op", v: word };
+    }
+  }
+
+  const multiply = (first, second) => [
+    first[0] * second[0] + first[1] * second[2],
+    first[0] * second[1] + first[1] * second[3],
+    first[2] * second[0] + first[3] * second[2],
+    first[2] * second[1] + first[3] * second[3],
+    first[4] * second[0] + first[5] * second[2] + second[4],
+    first[4] * second[1] + first[5] * second[3] + second[5],
+  ];
+
+  const pageRuns = async (pdf, data, resources) => {
+    const fonts = new Map();
+    const fontDict = /\/Font\s*<<([\s\S]*?)>>/.exec(resources) ?? [];
+    for (const entry of (fontDict[1] ?? "").matchAll(/\/(\w+)\s+(\d+)\s+\d+\s+R/g)) {
+      const font = await fontFor(pdf, Number(entry[2]));
+      if (font) fonts.set(entry[1], font);
+    }
+    const runs = [];
+    let ctm = [1, 0, 0, 1, 0, 0];
+    let tm = [1, 0, 0, 1, 0, 0];
+    let tlm = [1, 0, 0, 1, 0, 0];
+    let font = null;
+    let size = 10;
+    let leading = 0;
+    const stack = [];
+    let pending = [];
+    let array = null;
+
+    const show = (bytes) => {
+      const shown = textOf(font, bytes);
+      if (!shown) return;
+      const matrix = multiply(tm, ctm);
+      const step = font?.twoByte ? 2 : 1;
+      let advance = 0;
+      for (let index = 0; index + step <= bytes.length; index += step) {
+        advance += widthOf(font, step === 2 ? (bytes[index] << 8) | bytes[index + 1] : bytes[index]);
+      }
+      const scale = Math.abs(size) || 10;
+      runs.push({ x: matrix[4], y: matrix[5], size: Math.abs(scale * (matrix[3] || 1)) || scale, text: shown, width: advance * scale });
+      tm = [tm[0], tm[1], tm[2], tm[3], matrix[4] + advance * scale, matrix[5]];
+    };
+    const moveLine = (x, y) => {
+      tlm = multiply([1, 0, 0, 1, x, y], tlm);
+      tm = tlm.slice();
+    };
+
+    for (const token of streamTokens(latin1(data))) {
+      if (token.t === "[") {
+        array = [];
+        continue;
+      }
+      if (token.t !== "op") {
+        if (token.t !== "dict") {
+          if (array) array.push(token);
+          else pending.push(token);
+          if (pending.length > 8) pending.shift();
+        }
+        continue;
+      }
+      const numbers = pending.filter((item) => item.t === "num").map((item) => item.v);
+      const strings = pending.filter((item) => item.t === "str");
+      if (token.v === "q") stack.push({ ctm: ctm.slice(), font, size, leading });
+      else if (token.v === "Q") {
+        const saved = stack.pop();
+        if (saved) ({ ctm, font, size, leading } = saved);
+      } else if (token.v === "cm" && numbers.length >= 6) ctm = multiply(numbers.slice(-6), ctm);
+      else if (token.v === "BT") {
+        tm = [1, 0, 0, 1, 0, 0];
+        tlm = tm.slice();
+      } else if (token.v === "Tf") {
+        const name = pending.find((item) => item.t === "name");
+        if (name) font = fonts.get(name.v) ?? null;
+        if (numbers.length) size = numbers[numbers.length - 1];
+      } else if (token.v === "TL" && numbers.length) leading = numbers[numbers.length - 1];
+      else if (token.v === "Td" || token.v === "TD") {
+        if (numbers.length >= 2) {
+          moveLine(numbers[numbers.length - 2], numbers[numbers.length - 1]);
+          if (token.v === "TD") leading = -numbers[numbers.length - 1];
+        }
+      } else if (token.v === "Tm" && numbers.length >= 6) {
+        tm = numbers.slice(-6);
+        tlm = tm.slice();
+      } else if (token.v === "T*") moveLine(0, -leading);
+      else if (token.v === "Tj" || token.v === "'" || token.v === '"') {
+        if (token.v !== "Tj") moveLine(0, -leading);
+        if (strings.length) show(strings[strings.length - 1].v);
+      } else if (token.v === "TJ") {
+        for (const item of array ?? []) {
+          if (item.t === "str") show(item.v);
+          // A large negative kern is how a PDF writes a word space.
+          else if (item.t === "num") tm = [tm[0], tm[1], tm[2], tm[3], tm[4] - (item.v / 1000) * Math.abs(size), tm[5]];
+        }
+      }
+      pending = [];
+      array = null;
+    }
+    return runs;
+  };
+
+  // Runs are placed by their text matrix, so a line is the runs sharing a
+  // baseline. Wide gaps become a tab: that is what keeps a table row readable.
+  const layoutRuns = (runs) => {
+    const lines = [];
+    const ordered = [...runs].sort((a, b) => (Math.abs(a.y - b.y) > 2 ? b.y - a.y : a.x - b.x));
+    let current = null;
+    for (const run of ordered) {
+      if (!current || Math.abs(current.y - run.y) > Math.max(2, run.size * 0.45)) {
+        current = { y: run.y, runs: [run] };
+        lines.push(current);
+      } else current.runs.push(run);
+    }
+    return lines
+      .map((line) => {
+        let text = "";
+        let end = null;
+        for (const run of line.runs.sort((a, b) => a.x - b.x)) {
+          if (end !== null) {
+            const gap = run.x - end;
+            const em = Math.max(4, run.size) * 0.5;
+            if (gap > em * 3.2) text += "\t";
+            else if (gap > em * 0.45) text += " ";
+          }
+          text += run.text;
+          end = run.x + (run.width || run.text.length * Math.max(4, run.size) * 0.5);
+        }
+        return text.replace(/[ \t]+$/, "");
+      })
+      .join("\n");
+  };
+
+  const pdfText = async (buffer) => {
+    const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
+    const pdf = new Pdf(bytes);
+    await pdf.expand();
+    const encrypted = /\/Encrypt\s*(?:\d+\s+\d+\s+R|<<)/.test(pdf.text);
+    const pages = [...pdf.objects].filter(([, object]) => /\/Type\s*\/Page[^s]/.test(object.dict));
+    const parts = [];
+    for (const [, page] of pages) {
+      const contents = /\/Contents\s*(\[[^\]]*\]|\d+\s+\d+\s+R)/.exec(page.dict)?.[1];
+      if (!contents) continue;
+      let resources = /\/Resources\s*<<([\s\S]*?)>>/.exec(page.dict)?.[1] ?? "";
+      if (!resources) {
+        const parentRef = /\/Parent\s+(\d+)\s+\d+\s+R/.exec(page.dict)?.[1];
+        const parent = parentRef ? pdf.get(Number(parentRef)) : null;
+        resources = parent ? /\/Resources\s*<<([\s\S]*?)>>/.exec(parent.dict)?.[1] ?? "" : "";
+      }
+      let data = null;
+      for (const [, ref] of contents.matchAll(/(\d+)\s+\d+\s+R/g)) {
+        const stream = pdf.get(Number(ref));
+        if (!stream?.stream) continue;
+        let chunk = null;
+        try {
+          chunk = await decodeStream(pdf, stream);
+        } catch { continue; }
+        if (!chunk) continue;
+        if (data) {
+          const merged = new Uint8Array(data.length + chunk.length + 1);
+          merged.set(data);
+          merged[data.length] = 10;
+          merged.set(chunk, data.length + 1);
+          data = merged;
+        } else data = chunk;
+      }
+      if (!data) continue;
+      const runs = await pageRuns(pdf, data, resources);
+      if (runs.length) parts.push(layoutRuns(runs));
+    }
+    return { text: parts.join("\n"), pages: parts.length, encrypted };
+  };
+
+  const looksPdf = (name, bytes) =>
+    /\.pdf$/i.test(String(name ?? "")) || (bytes && bytes.length > 4 && latin1(bytes.subarray(0, 5)) === "%PDF-");
+
+  const pdfName = (href) => {
+    try {
+      return decodeURIComponent(new URL(href, globalThis.location?.href).pathname.split("/").pop() ?? "");
+    } catch {
+      return "";
+    }
+  };
+
   if (globalThis.__BL_TEST__) {
-    globalThis.__BL_TEST__.compare = { money, normalise, linesOf, isFurniture, parseKeyed, compareKeyed, diffOps, diffLines, wordDiff, summarise };
+    globalThis.__BL_TEST__.compare = { money, normalise, linesOf, isFurniture, parseKeyed, compareKeyed, diffOps, diffLines, wordDiff, summarise, pdfText, looksPdf, pdfName };
     return;
   }
 
@@ -333,7 +948,7 @@
         <div class="sides">
           <div class="side">
             <div class="side-head"><span class="tag">A</span><span class="picked" data-name="a">Nothing loaded</span></div>
-            <textarea data-input="a" spellcheck="false" aria-label="Document A" placeholder="Paste version A, or drop a text file"></textarea>
+            <textarea data-input="a" spellcheck="false" aria-label="Document A" placeholder="Paste version A, or drop a text file or PDF"></textarea>
             <div class="side-foot">
               <button class="chip" type="button" data-page="a">Use this page</button>
               <button class="chip" type="button" data-file="a">Choose a file…</button>
@@ -342,7 +957,7 @@
           </div>
           <div class="side">
             <div class="side-head"><span class="tag">B</span><span class="picked" data-name="b">Nothing loaded</span></div>
-            <textarea data-input="b" spellcheck="false" aria-label="Document B" placeholder="Paste version B, or drop a text file"></textarea>
+            <textarea data-input="b" spellcheck="false" aria-label="Document B" placeholder="Paste version B, or drop a text file or PDF"></textarea>
             <div class="side-foot">
               <button class="chip" type="button" data-file="b">Choose a file…</button>
               <input type="file" data-picker="b" hidden>
@@ -355,7 +970,7 @@
           <label><input type="checkbox" data-ignore="furniture" checked> Page furniture</label>
           <label><input type="checkbox" data-ignore="money" checked> Currency format</label>
         </div>
-        <p class="status" data-status role="status" aria-live="polite">Both sides stay in this tab. A PDF cannot be read here: open it and paste the text.</p>
+        <p class="status" data-status role="status" aria-live="polite">Both sides stay in this tab. Text files and PDFs are read here; a scan without a text layer cannot be compared.</p>
         <div class="result"><p class="hint">The differences appear here, field by field, once both sides have something in them.</p></div>
       </div>
       <footer>
@@ -506,24 +1121,59 @@
     names[side].textContent = lines ? `${lines} line${lines === 1 ? "" : "s"}` : "Nothing loaded";
   };
 
+  const fill = (side, text, name, note) => {
+    (side === "a" ? inputA : inputB).value = text;
+    names[side].textContent = name;
+    say(note);
+  };
+
+  const readPdfBytes = async (bytes, name, side) => {
+    say(`Reading ${name}…`);
+    const parsed = await pdfText(bytes).catch(() => null);
+    if (!parsed) {
+      say(`${name} could not be read as a PDF.`, "error");
+      return false;
+    }
+    if (!parsed.text.trim()) {
+      say(
+        parsed.encrypted
+          ? `${name} is locked. Unlock it, save a copy, then compare that.`
+          : `${name} has no text layer, so it reads as a scan. Compare a text PDF, or paste the text.`,
+        "error",
+      );
+      return false;
+    }
+    const pages = `${parsed.pages} page${parsed.pages === 1 ? "" : "s"}`;
+    fill(side, parsed.text, `${name} · ${pages}`, `${name}: ${pages} of text read. Now add the other version.`);
+    // The next thing wanted is the other side, so it gets the caret.
+    (side === "a" ? inputB : inputA).focus();
+    return true;
+  };
+
   const load = async (file, side) => {
     if (!file) return;
-    if (/\.pdf$/i.test(file.name)) {
-      say("A PDF's text cannot be read here. Open it and paste the text.", "error");
-      return;
-    }
+    let bytes;
     try {
-      const text = await file.text();
-      if (!text.trim()) {
-        say(`${file.name} is empty.`, "error");
-        return;
-      }
-      (side === "a" ? inputA : inputB).value = text;
-      names[side].textContent = file.name;
-      say(`${file.name} loaded into ${side.toUpperCase()}.`);
+      bytes = new Uint8Array(await file.arrayBuffer());
     } catch {
       say(`Could not read ${file.name}.`, "error");
+      return;
     }
+    if (looksPdf(file.name, bytes)) {
+      if (bytes.length > 60000000) say(`${file.name} is over 60 MB, too large to read in a tab.`, "error");
+      else await readPdfBytes(bytes, file.name, side);
+      return;
+    }
+    if (bytes.subarray(0, 1024).some((byte) => byte === 0)) {
+      say(`${file.name} is a binary file, not text. Convert it to text or PDF first.`, "error");
+      return;
+    }
+    const text = new TextDecoder().decode(bytes).replace(/^\ufeff/, "");
+    if (!text.trim()) {
+      say(`${file.name} is empty.`, "error");
+      return;
+    }
+    fill(side, text, file.name, `${file.name} loaded into ${side.toUpperCase()}.`);
   };
 
   for (const side of ["a", "b"]) {
@@ -546,7 +1196,82 @@
     });
   }
 
+  /* A PDF opened in Chrome is its own kind of page: the document is empty, so
+     there is no page text to read. Chrome also keeps the file from the page,
+     but a folder the user has granted stays granted, so the PDF is read by
+     name from that folder — and only asked for once. */
+  const isPdfTab = document.contentType === "application/pdf";
+
+  const store = (value, key) =>
+    new Promise((resolve) => {
+      let request;
+      try {
+        const open = indexedDB.open("bl-compare", 1);
+        open.onupgradeneeded = () => open.result.createObjectStore("handles");
+        open.onerror = () => resolve(undefined);
+        open.onsuccess = () => {
+          try {
+            const tx = open.result.transaction("handles", value === undefined ? "readonly" : "readwrite");
+            const table = tx.objectStore("handles");
+            request = value === undefined ? table.get(key) : table.put(value, key);
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => resolve(undefined);
+          } catch {
+            resolve(undefined);
+          }
+        };
+      } catch {
+        resolve(undefined);
+      }
+    });
+
+  const permitted = async (handle) => {
+    const ask = { mode: "read" };
+    try {
+      if ((await handle.queryPermission(ask)) === "granted") return true;
+      return (await handle.requestPermission(ask)) === "granted";
+    } catch {
+      return false;
+    }
+  };
+
+  const folderFile = async (name, pick) => {
+    const saved = await store(undefined, "folder");
+    if (saved) {
+      try {
+        if (await permitted(saved)) return await (await saved.getFileHandle(name)).getFile();
+      } catch { /* the folder moved, or no longer holds this file */ }
+    }
+    if (!pick || !window.showDirectoryPicker) return null;
+    const picked = await window.showDirectoryPicker({ id: "bl-compare-pdf", mode: "read" });
+    await store(picked, "folder");
+    return await (await picked.getFileHandle(name)).getFile();
+  };
+
+  const readThisPdf = async () => {
+    const name = pdfName(location.href);
+    if (!name) {
+      say("This tab is a PDF, but its name could not be read. Choose the file instead.", "error");
+      pickers.a.click();
+      return;
+    }
+    say(`This tab is ${name}. Reading it from the folder it lives in…`);
+    let file = null;
+    try {
+      file = await folderFile(name, true);
+    } catch { /* the folder picker was dismissed */ }
+    if (!file) {
+      say(`A bookmarklet cannot read the PDF this tab is showing. In Chrome or Edge, grant the folder that holds ${name} once and later clicks read it on their own — or choose the PDF itself.`, "error");
+      return;
+    }
+    await load(file, "a");
+  };
+
   root.querySelector('[data-page="a"]').addEventListener("click", () => {
+    if (isPdfTab) {
+      readThisPdf();
+      return;
+    }
     // The panel is in the page, so it is hidden for the read rather than
     // pasted into the document being compared.
     host.style.display = "none";
@@ -578,5 +1303,8 @@
   });
   document.addEventListener("keydown", onKey, true);
   (document.body || document.documentElement).appendChild(host);
-  inputA.focus();
+  if (isPdfTab) {
+    root.querySelector('[data-page="a"]').textContent = "Read this PDF";
+    readThisPdf();
+  } else inputA.focus();
 })();

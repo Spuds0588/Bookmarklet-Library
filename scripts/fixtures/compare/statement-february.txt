@@ -1,0 +1,11 @@
+NORTHWIND BANK
+Monthly statement
+Statement period      02/01/2026 - 02/28/2026
+Account number        ****4821
+Beginning balance     $4,660.35
+Deposits              $1,975.00
+Withdrawals           $2,104.75
+Ending balance        $4,530.60
+Interest rate         0.50%
+Average daily balance  $4,511.20
+Page 1 of 2
