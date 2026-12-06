@@ -4,7 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { A4, MARGIN, fitBox, mergedName, moveItem, pagesLabel } from "../pdf-merge/app.js";
+import { A4, LADDER, MARGIN, fitBox, mergedName, moveItem, nextRung, pagesLabel, targetBytes } from "../pdf-merge/app.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -41,6 +41,25 @@ test("the merged file is named after the first file", () => {
   assert.equal(mergedName("Loan File.PDF"), "Loan File-merged.pdf");
   assert.equal(mergedName("a/b:c*?.pdf"), "a-b-c--merged.pdf");
   assert.equal(mergedName(""), "combined-merged.pdf");
+});
+
+test("a size target is a ceiling, and zero means none", () => {
+  assert.equal(targetBytes("5"), 5 * 1024 * 1024);
+  assert.equal(targetBytes(0.5), 524288);
+  assert.equal(targetBytes(""), 0);
+  assert.equal(targetBytes(undefined), 0);
+  assert.equal(targetBytes("nonsense"), 0);
+  assert.equal(targetBytes(-4), 0);
+});
+
+test("the re-encode ladder only gets smaller, and stops at the end", () => {
+  for (let index = 1; index < LADDER.length; index += 1) {
+    assert.ok(LADDER[index].scale < LADDER[index - 1].scale);
+    assert.ok(LADDER[index].quality < LADDER[index - 1].quality);
+  }
+  assert.equal(nextRung(0), 1);
+  assert.equal(nextRung(LADDER.length - 1), LADDER.length - 1);
+  assert.equal(nextRung(99), LADDER.length - 1);
 });
 
 test("a row says what it contributes", () => {
@@ -89,6 +108,16 @@ test("the test override moves the panel to a local server", () => {
   assert.equal(api.PANEL, "http://127.0.0.1:4173/pdf-merge/?embed=1");
   assert.equal(api.ORIGIN, "http://127.0.0.1:4173");
   delete globalThis.__BL_PDF_MERGE_BASE__;
+});
+
+test("the target box is wired to the rebuild loop", async () => {
+  const html = await readFile(path.join(root, "pdf-merge", "index.html"), "utf8");
+  assert.match(html, /id="target"/);
+  assert.match(html, /Fit under/);
+  const app = await readFile(path.join(root, "pdf-merge", "app.js"), "utf8");
+  assert.match(app, /targetBytes\(doc\.getElementById\("target"\)/);
+  assert.match(app, /while \(target && result\.bytes\.length > target/);
+  assert.match(app, /nextRung/);
 });
 
 test("the page announces itself and asks the panel to close on Escape", async () => {

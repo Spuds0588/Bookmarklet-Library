@@ -542,6 +542,10 @@
       "changed": false,
       "reason": "no-effect"
     },
+    "share-screen-support": {
+      "changed": false,
+      "reason": "external"
+    },
     "force-scroll": {
       "changed": false,
       "reason": "no-effect"
@@ -676,6 +680,11 @@
       "file": "screenshots/pixelate-section.png",
       "changed": true,
       "steps": 3
+    },
+    "strip-metadata": {
+      "file": "screenshots/strip-metadata.png",
+      "changed": true,
+      "steps": 2
     },
     "hide-emails": {
       "file": "screenshots/hide-emails.png",

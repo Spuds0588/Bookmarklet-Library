@@ -110,6 +110,23 @@ const STEPS = {
     },
     { wait: 300 },
   ],
+  // The stripper names what it found only once a file is in it, so the capture
+  // drops the fixture that carries an EXIF block with a GPS pointer.
+  "strip-metadata": [
+    {
+      script: `(async () => {
+        const root = document.getElementById("bl-strip-host").shadowRoot;
+        const response = await fetch("/photo-with-exif.jpg");
+        const blob = await response.blob();
+        const file = new File([blob], "IMG_2041.jpg", { type: "image/jpeg" });
+        const transfer = new DataTransfer();
+        transfer.items.add(file);
+        root.querySelector("[data-drop]").dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: transfer }));
+        return true;
+      })()`,
+    },
+    { wait: 400 },
+  ],
   // The reconciler is blank until both sides hold rows. One month in which the
   // bank charged a fee and a cheque has not cleared shows every section, and
   // the rows are joined rather than escaped so no level of quoting can bite.
@@ -617,6 +634,9 @@ const REASONS = {
   "allow-paste": "no-effect",
   // The merge runs in our own window and ends with a file on disk.
   "pdf-merge": "external",
+  // The share happens in our own window, between two people, and a headless
+  // run has no screen to grant; the lobby alone would not be the tool working.
+  "share-screen-support": "external",
   // The workbook is a download, so the page keeps the table it started with.
   "table-to-excel": "download",
   // The snippet lands in our shelf window; the page underneath is untouched.
@@ -1206,6 +1226,7 @@ const MEDIA = new Map([
   ["/report.ods", ["office/report.ods", "application/vnd.oasis.opendocument.spreadsheet"]],
   ["/sample.pdf", ["sample.pdf", "application/pdf"]],
   ["/scanned.pdf", ["scanned.pdf", "application/pdf"]],
+  ["/photo-with-exif.jpg", ["metadata/photo-with-exif.jpg", "image/jpeg"]],
 ]);
 
 const DOOM_TYPES = {

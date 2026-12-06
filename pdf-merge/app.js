@@ -43,11 +43,27 @@ export const pagesLabel = (item) => {
   return item?.width && item?.height ? `${Math.round(item.width)} × ${Math.round(item.height)}` : "image";
 };
 
+// An upload box quotes a maximum, so the target is a ceiling for the whole
+// file. Zero means "no ceiling", which is the old behaviour.
+export const targetBytes = (targetMb) => Math.max(0, Math.round((Number(targetMb) || 0) * 1024 * 1024));
+
+// Each rung trades pixels for bytes. Resolution goes first because text stays
+// readable longer than a soft JPEG at full size does.
+export const LADDER = [
+  { scale: 2400, quality: 0.88 },
+  { scale: 2000, quality: 0.72 },
+  { scale: 1600, quality: 0.6 },
+  { scale: 1200, quality: 0.5 },
+  { scale: 1000, quality: 0.42 },
+];
+
+export const nextRung = (index) => Math.min(LADDER.length - 1, Math.max(0, index) + 1);
+
 const imageType = (file) => /^image\/(jpeg|png|webp|gif|bmp)$/.test(file.type);
 
-const toJpeg = async (file, win) => {
+const toJpeg = async (file, win, rung = LADDER[0]) => {
   const bitmap = await win.createImageBitmap(file);
-  const scale = Math.min(1, 2400 / Math.max(bitmap.width, bitmap.height));
+  const scale = Math.min(1, rung.scale / Math.max(bitmap.width, bitmap.height));
   const width = Math.max(1, Math.round(bitmap.width * scale));
   const height = Math.max(1, Math.round(bitmap.height * scale));
   const canvas = win.document.createElement("canvas");
@@ -58,7 +74,7 @@ const toJpeg = async (file, win) => {
   context.fillRect(0, 0, width, height);
   context.drawImage(bitmap, 0, 0, width, height);
   bitmap.close?.();
-  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.88));
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", rung.quality));
   if (!blob) throw new Error("The image could not be converted.");
   return { bytes: new Uint8Array(await blob.arrayBuffer()), width, height };
 };
@@ -180,31 +196,47 @@ export const init = (win = globalThis) => {
     if (failed) say(`${failed} file${failed === 1 ? "" : "s"} could not be read.`, "error");
   };
 
+  const usable = () => items.filter((item) => !item.error);
+
+  const build = async (rung) => {
+    const out = await PDFLib.PDFDocument.create();
+    let pages = 0;
+    for (const item of usable()) {
+      if (item.kind === "pdf") {
+        const source = await PDFLib.PDFDocument.load(item.bytes, { updateMetadata: false });
+        const copied = await out.copyPages(source, source.getPageIndices());
+        copied.forEach((page) => out.addPage(page));
+        pages += copied.length;
+      } else {
+        const jpeg = await toJpeg(item.file, win, rung);
+        const image = await out.embedJpg(jpeg.bytes);
+        const box = fitBox(jpeg.width, jpeg.height);
+        const page = out.addPage([A4.width, A4.height]);
+        page.drawImage(image, box);
+        pages += 1;
+      }
+    }
+    return { bytes: await out.save(), pages };
+  };
+
   const run = async () => {
-    const usable = items.filter((item) => !item.error);
-    if (!usable.length) return;
+    if (!usable().length) return;
     merge.disabled = true;
     say("Merging…");
     try {
-      const out = await PDFLib.PDFDocument.create();
-      let pages = 0;
-      for (const item of usable) {
-        if (item.kind === "pdf") {
-          const source = await PDFLib.PDFDocument.load(item.bytes, { updateMetadata: false });
-          const copied = await out.copyPages(source, source.getPageIndices());
-          copied.forEach((page) => out.addPage(page));
-          pages += copied.length;
-        } else {
-          const jpeg = await toJpeg(item.file, win);
-          const image = await out.embedJpg(jpeg.bytes);
-          const box = fitBox(jpeg.width, jpeg.height);
-          const page = out.addPage([A4.width, A4.height]);
-          page.drawImage(image, box);
-          pages += 1;
-        }
+      const target = targetBytes(doc.getElementById("target")?.value);
+      let rung = 0;
+      let result = await build(LADDER[rung]);
+      // A target the file already meets is not worth another encode pass; a
+      // file that misses it is rebuilt from the images at the next rung, and
+      // the last rung is reported rather than silently missed.
+      while (target && result.bytes.length > target && rung < LADDER.length - 1) {
+        rung = nextRung(rung);
+        say(`Over the target, re-encoding at ${LADDER[rung].scale} px…`);
+        result = await build(LADDER[rung]);
       }
-      const bytes = await out.save();
-      const name = mergedName(usable[0].name);
+      const { bytes, pages } = result;
+      const name = mergedName(usable()[0].name);
       const url = win.URL.createObjectURL(new win.Blob([bytes], { type: "application/pdf" }));
       const anchor = doc.createElement("a");
       anchor.href = url;
@@ -214,7 +246,8 @@ export const init = (win = globalThis) => {
       anchor.click();
       anchor.remove();
       win.setTimeout(() => win.URL.revokeObjectURL(url), 30000);
-      say(`Saved ${name} · ${pages} page${pages === 1 ? "" : "s"}.`, "ok");
+      const over = target && bytes.length > target ? " · still over the target: an input PDF cannot be recompressed here" : "";
+      say(`Saved ${name} · ${pages} page${pages === 1 ? "" : "s"} · ${(bytes.length / (1024 * 1024)).toFixed(2)} MB${over}.`, over ? "error" : "ok");
     } catch (error) {
       say(`Could not merge: ${error.message}`, "error");
     } finally {

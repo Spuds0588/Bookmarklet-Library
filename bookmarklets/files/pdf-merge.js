@@ -1,8 +1,8 @@
 /**
  * @name 🧷 Merge PDFs & Photos
  * @category files
- * @description Combine PDFs, scans and phone photos into one PDF: a panel on the page, or its own popup when the page blocks one.
- * @tags pdf, merge, combine, images, photos, scan, private
+ * @description Combine PDFs, scans and phone photos into one PDF sized to fit an upload limit, in a panel on the page or its own popup.
+ * @tags pdf, merge, combine, images, photos, scan, compress, size, upload, private
  * @traits network, web-app, no-cors
  * @added 2026-12-03
  * @featured false

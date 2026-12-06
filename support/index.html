@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Share Screen for Support · Bookmarklet Library</title>
+<style>
+  :root { color-scheme: light dark; --bg:#fbfaf8; --fg:#111; --muted:#666; --line:#d5d3ce; --soft:#f1efea; --ok:#086b3a; --err:#a11; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#121212; --fg:#f3f1ec; --muted:#a3a09a; --line:#333; --soft:#1c1c1c; --ok:#7ee2a8; --err:#ff8d8d; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif; }
+  main { max-width:780px; margin:0 auto; padding:26px 20px 44px; }
+  .kicker { margin:0 0 6px; color:var(--muted); font:10px/1.2 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; letter-spacing:.14em; text-transform:uppercase; }
+  h1 { margin:0 0 8px; font-size:21px; font-weight:600; letter-spacing:-.01em; }
+  .lede { margin:0 0 22px; color:var(--muted); font-size:12.5px; max-width:56ch; }
+  .lobby { display:grid; gap:14px; grid-template-columns:1fr 1fr; align-items:start; }
+  @media (max-width:640px) { .lobby { grid-template-columns:1fr; } }
+  .box { border:1px solid var(--line); padding:16px; background:var(--soft); }
+  .box h2 { margin:0 0 4px; font-size:14px; font-weight:600; }
+  .box p { margin:0 0 12px; color:var(--muted); font-size:11.5px; }
+  button { font:inherit; padding:9px 14px; border:1px solid var(--line); background:transparent; color:inherit; font-size:12px; font-weight:600; cursor:pointer; }
+  button:hover:not(:disabled) { border-color:currentColor; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  button.primary { background:var(--fg); border-color:var(--fg); color:var(--bg); }
+  input { font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; padding:9px; border:1px solid var(--line); background:var(--bg); color:inherit; width:100%; letter-spacing:.18em; text-transform:uppercase; }
+  form.inline { display:flex; gap:8px; }
+  form.inline input { flex:1; min-width:0; }
+  .bar { display:flex; align-items:center; gap:9px; padding:9px 0 12px; font:10px/1.3 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; letter-spacing:.05em; color:var(--muted); }
+  .dot { width:7px; height:7px; flex:none; border-radius:50%; background:var(--muted); }
+  .dot[data-state=online] { background:var(--ok); }
+  .dot[data-state=error] { background:var(--err); }
+  .bar button { padding:5px 9px; font-size:10px; }
+  .bar .push { margin-left:auto; }
+  .code { font:600 15px/1.2 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; letter-spacing:.28em; color:var(--fg); }
+  .screen { position:relative; margin:0; border:1px solid var(--line); background:#000; overflow:hidden; line-height:0; }
+  .screen video { display:block; width:100%; max-height:46vh; object-fit:contain; background:#000; }
+  .screen[hidden] { display:none; }
+  .ghost { position:absolute; width:22px; height:22px; margin:-11px 0 0 -11px; border:2px solid #fff; border-radius:50%; box-shadow:0 0 0 2px #111, 0 0 12px rgba(0,0,0,.6); pointer-events:none; }
+  .ghost::after { content:""; position:absolute; inset:-6px; border:1px solid rgba(255,255,255,.7); border-radius:50%; }
+  .ghost[hidden] { display:none; }
+  .chat { border:1px solid var(--line); border-top:0; display:flex; flex-direction:column; }
+  .log { height:96px; overflow:auto; padding:8px 10px; margin:0; display:flex; flex-direction:column; gap:4px; }
+  .line { margin:0; font-size:12px; color:var(--fg); overflow-wrap:anywhere; }
+  .line.mine { color:var(--muted); }
+  .chat form { display:flex; gap:6px; border-top:1px solid var(--line); padding:6px; }
+  .chat input { letter-spacing:0; text-transform:none; }
+  .chat button { padding:6px 10px; font-size:11px; }
+  .warn { grid-column:1/-1; margin:0; min-height:0; color:var(--fg); font-size:11.5px; }
+  .warn:empty { display:none; }
+  .note { margin:16px 0 0; color:var(--muted); font-size:11px; line-height:1.6; }
+  .note b { color:var(--fg); font-weight:600; }
+  footer { margin-top:20px; border-top:1px solid var(--line); padding-top:12px; color:var(--muted); font:10px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+</style>
+</head>
+<body>
+<main>
+  <p class="kicker">No install · no account · view only</p>
+  <h1>Share Screen for Support</h1>
+  <p class="lede">The person who needs help shares a screen. You see it, point at what to click, and type a line of advice. Neither side can touch the other's computer.</p>
+
+  <section id="lobby" class="lobby">
+    <p class="warn" id="lobby-note" role="status"></p>
+    <div class="box">
+      <h2>I need help</h2>
+      <p>Pick the tab, window or screen to show. A code appears for the person helping you.</p>
+      <button type="button" class="primary" id="start">Share my screen</button>
+    </div>
+    <div class="box">
+      <h2>I am helping</h2>
+      <p>Type the code they read out, or open the link they send.</p>
+      <form class="inline" id="join-form">
+        <input id="join-code" maxlength="6" autocomplete="off" spellcheck="false" aria-label="Session code" placeholder="ABC234">
+        <button type="submit">Join</button>
+      </form>
+    </div>
+  </section>
+
+  <section id="stage" hidden>
+    <div class="bar">
+      <span class="dot" id="dot" data-state="waiting"></span>
+      <span id="status">Not sharing</span>
+      <span class="code" id="room-code"></span>
+      <button type="button" id="copy">Copy link</button>
+      <button type="button" class="push" id="stop">Stop</button>
+    </div>
+    <div class="screen" id="screen">
+      <video id="video" autoplay playsinline muted></video>
+      <div class="ghost" id="ghost" hidden></div>
+    </div>
+    <div class="chat">
+      <div class="log" id="log" aria-live="polite"></div>
+      <form id="chat-form">
+        <input id="chat-input" maxlength="500" autocomplete="off" aria-label="Message" placeholder="One line of advice…">
+        <button type="submit">Send</button>
+      </form>
+    </div>
+  </section>
+
+  <p class="note"><b>The code is a meeting point, not a password.</b> Share it only with the person helping you, and stop sharing when you are done. A web page cannot click on your screen, so a helper can only watch and point. If your networks refuse a direct connection, the session may fail; that is the relay limit, not a bug in this page.</p>
+  <footer>Screen and pointer travel directly between the two browsers over WebRTC. Nothing is recorded, uploaded or stored.</footer>
+</main>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
