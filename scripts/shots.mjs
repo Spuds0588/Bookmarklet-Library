@@ -110,6 +110,56 @@ const STEPS = {
     },
     { wait: 300 },
   ],
+  // The reconciler is blank until both sides hold rows. One month in which the
+  // bank charged a fee and a cheque has not cleared shows every section, and
+  // the rows are joined rather than escaped so no level of quoting can bite.
+  "reconcile-two-lists": [
+    {
+      script: `(() => {
+        const root = document.getElementById("bl-reconcile-host").shadowRoot;
+        const a = root.querySelector('[data-input="a"]');
+        const b = root.querySelector('[data-input="b"]');
+        const NL = String.fromCharCode(10);
+        a.value = [
+          "Date,Description,Reference,Amount",
+          "12/01/2026,ACME OFFICE SUPPLY,INV-1042,-1245.00",
+          "12/02/2026,PAYROLL RUN,,-8420.00",
+          "12/03/2026,CUSTOMER PAYMENT NORTHWIND,INV-2210,3200.00",
+          "12/05/2026,CARD PURCHASE FUEL STOP,,-64.20",
+          "12/05/2026,CARD PURCHASE FUEL STOP,,-64.20",
+          "12/09/2026,BANK SERVICE FEE,,-18.00",
+          "12/15/2026,OFFICE RENT DECEMBER,,-1800.00",
+          "12/18/2026,CUSTOMER PAYMENT RIDGE,INV-2231,1450.00",
+          "12/22/2026,SOFTWARE SUBSCRIPTION,,-49.00",
+          "12/22/2026,PAYMENT PROCESSOR FEE,,-1.50",
+          "12/30/2026,CUSTOMER PAYMENT HARBOR,INV2240,980.00",
+        ].join(NL);
+        b.value = [
+          "Date,Description,Reference,Amount",
+          "2026-12-01,Acme Office Supply,INV1042,-1245.00",
+          "2026-12-01,Payroll December,,-8420.00",
+          "2026-12-03,Northwind payment,INV-2210,3200.00",
+          "2026-12-05,Fuel Stop,,-64.20",
+          "2026-12-06,Fuel Stop,,-64.20",
+          "2026-12-15,Rent December,,-1800.00",
+          "2026-12-18,Ridge payment,INV-2231,1450.00",
+          "2026-12-22,Software subscription,,-50.50",
+          "2026-12-31,Harbor payment,INV-2240,980.00",
+          "2026-12-28,Check 1044,,-320.00",
+        ].join(NL);
+        a.dispatchEvent(new Event("input", { bubbles: true }));
+        b.dispatchEvent(new Event("input", { bubbles: true }));
+        root.querySelector("[data-run]").click();
+        return true;
+      })()`,
+    },
+    { wait: 350 },
+    // The leftovers are the point of the tool, and the summary strip is sticky,
+    // so the capture shows what is missing on either side rather than only the
+    // rows that did match.
+    { script: 'document.getElementById("bl-reconcile-host").shadowRoot.querySelector(".result").scrollTop = 500' },
+    { wait: 200 },
+  ],
   // The shelf builder needs a partner before it hands out a link, and the shot
   // should show a ready shelf rather than an empty form.
   "download-shelf-builder": [

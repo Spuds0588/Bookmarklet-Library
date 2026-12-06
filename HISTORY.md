@@ -2,6 +2,16 @@
 
 What has been done, in order. Newest entries first.
 
+## A statement and a ledger reconciled by the row, not by the line
+
+- **🧾 Reconcile Two Lists** (`text`) matches two records of the same money — a bank export against a ledger, a statement against a checklist — and reports the rows missing from either side. This is the other half of 🔍 Compare Two Documents: that tool asks what changed inside one document, while this one asks which payment in one list is which payment in the other, where the two lists were never meant to look alike.
+- **A row is used once.** Two $64.20 fuel charges on the statement find two partners, and a third statement line stays in the leftovers; a greedy match would have hidden it. Pairs are considered strongest-first: same reference, then exact amount with a matching description and date, then an amount inside tolerance with description support, then amount alone — the last one marked amber and switchable off, because amount-only is a guess.
+- **A reference outranks the date window.** A cheque is written days before it clears, so `INV-0042` and `inv 42` settle a pair however far apart the two dates are. The reference key drops punctuation and leading zeroes, and the prefix is part of the key so `PAYROLL` is never read as a reference.
+- **One line can match two entries.** A processor charge that arrives split into the charge and its fee is matched against the ledger's single combined row, and the note prints the arithmetic (`50.50 = 49.00 + 1.50`). The parts must share the sign of the total, so a refund cannot cancel a charge into a false match.
+- **The inputs are read, not assumed.** A CSV or TSV header picks date, description, reference, amount and the debit/credit pair (which becomes one signed amount, money in positive). Pasted statement text works with columns or with single spaces, keeps the amount and drops the running balance, reads `1.234,56`, `(312.88)`, `45.00 DR` and a trailing minus, and infers day-first or month-first from any day past the twelfth — the reader's locale decides only when nothing settles it.
+- **Measured on a month.** `scripts/fixtures/reconcile/bank-december.csv` (12 rows) against `books-december.tsv` (11 rows) gives 10 matches — four by reference, one split — the bank's service fee only on the statement, one uncleared check only in the books, and totals $302.00 apart, which is exactly those two rows. 14 tests cover the parsers, the duplicate, the window, the tolerance, the split, the sign flip and that fixture.
+- **A PDF is not read here.** Reading one is 600 lines of the other tool; this panel takes a CSV, a tab-separated export or pasted text and says so, rather than shipping a second PDF reader.
+
 ## A PDF read in the tab, and the documents that tested it
 
 - **🔍 Compare Two Documents** reads PDFs itself now. Dropping one on either side, or choosing it with the file picker, extracts its text in the page — objects and compressed object streams, Flate/ASCII streams, each font's ToUnicode or Encoding map, and the text operators on every page — so a statement, policy or invoice compares without a converter, an upload or a second tab. A scan has no text layer and is reported as such instead of being guessed at, a locked PDF is named as locked, and a file over 60 MB is refused by name.

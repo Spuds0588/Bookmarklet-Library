@@ -1,7 +1,7 @@
 {
   "width": 1200,
   "height": 750,
-  "generated": "2026-12-04",
+  "generated": "2026-12-06",
   "tools": {
     "record-audio": {
       "file": "screenshots/record-audio.png",
@@ -121,6 +121,11 @@
     "selection-to-markdown": {
       "changed": false,
       "reason": "download"
+    },
+    "reconcile-two-lists": {
+      "file": "screenshots/reconcile-two-lists.png",
+      "changed": true,
+      "steps": 4
     },
     "save-clipboard-as-html": {
       "changed": false,
