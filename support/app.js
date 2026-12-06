@@ -64,6 +64,9 @@ export const readMessage = (data) => {
     return text ? { type: "say", text } : null;
   }
   if (data.type === "hello") return { type: "hello" };
+  // The host closes a second helper. Saying why first means they read a
+  // sentence instead of watching "Looking for that session…" for ever.
+  if (data.type === "full") return { type: "full" };
   return null;
 };
 
@@ -114,6 +117,10 @@ export const init = (win = globalThis) => {
   let code = "";
   let host = false;
   let lastPoint = 0;
+  let refused = false;
+  // A join that never opens and never errors would otherwise sit on
+  // "Looking for that session…" with no way out.
+  let handshakeTimer = 0;
 
   const setState = (state, text) => {
     dot.dataset.state = state === "connected" ? "online" : state === "error" ? "error" : "waiting";
@@ -152,6 +159,11 @@ export const init = (win = globalThis) => {
       ghost._timer = win.setTimeout(() => (ghost.hidden = true), 2600);
       return;
     }
+    if (message.type === "full") {
+      refused = true;
+      setState("error", "That session already has a helper. Ask them to stop sharing and start again.");
+      return;
+    }
     if (message.type === "say") append(message.text, false);
   };
 
@@ -159,6 +171,8 @@ export const init = (win = globalThis) => {
     conn = connection;
     connection.on("data", onData);
     connection.on("open", () => {
+      win.clearTimeout(handshakeTimer);
+      refused = false;
       setState("connected");
       append(host ? "A helper joined. They can see this screen." : "Connected. Waiting for the screen.", false);
       if (host && stream) call = peer.call(connection.peer, stream);
@@ -166,7 +180,7 @@ export const init = (win = globalThis) => {
     connection.on("close", () => {
       conn = null;
       if (host) setState("waiting");
-      else setState("ended", "The person sharing stopped, or the connection dropped.");
+      else if (!refused) setState("ended", "The person sharing stopped, or the connection dropped.");
     });
     connection.on("error", () => setState("error", "The connection broke. Start again."));
   };
@@ -195,11 +209,21 @@ export const init = (win = globalThis) => {
 
     peer = new win.Peer(peerIdFor(code), { debug: 0 });
     peer.on("connection", (connection) => {
-      // One helper. A second connection is closed rather than shared.
+      // One helper. A second person is told why rather than left on a
+      // connection that will never open.
       if (conn) {
-        try {
-          connection.close();
-        } catch {}
+        const refuse = () => {
+          try {
+            connection.send({ type: "full" });
+          } catch {}
+          win.setTimeout(() => {
+            try {
+              connection.close();
+            } catch {}
+          }, 600);
+        };
+        if (connection.open) refuse();
+        else connection.on("open", refuse);
         return;
       }
       attach(connection);
@@ -228,6 +252,10 @@ export const init = (win = globalThis) => {
     codeNode.textContent = code;
     setState("waiting", "Looking for that session…");
     peer = new win.Peer({ debug: 0 });
+    win.clearTimeout(handshakeTimer);
+    handshakeTimer = win.setTimeout(() => {
+      if (!conn?.open) setState("error", "No answer from that session. Check the code, or ask them to read it again.");
+    }, 15000);
     peer.on("open", () => {
       const connection = peer.connect(peerIdFor(code), { reliable: true });
       attach(connection);
@@ -243,12 +271,14 @@ export const init = (win = globalThis) => {
       });
     });
     peer.on("error", (error) => {
+      win.clearTimeout(handshakeTimer);
       if (error?.type === "peer-unavailable") setState("error", "No session with that code is open. Check it and try again.");
       else setState("error", "The connection failed. A strict network may need a relay that is not available here.");
     });
   };
 
   const stopSession = (why) => {
+    win.clearTimeout(handshakeTimer);
     try {
       conn?.close();
     } catch {}

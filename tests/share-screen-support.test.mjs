@@ -50,13 +50,16 @@ test("a pointer becomes a fraction of the shared picture", () => {
   assert.equal(pointFrom({ clientX: 1, clientY: 1 }, { left: 0, top: 0, width: 0, height: 10 }), null);
 });
 
-test("only the three known messages survive the wire", () => {
+test("only the known messages survive the wire", () => {
   assert.deepEqual(readMessage({ type: "point", x: 0.25, y: 0.75 }), { type: "point", x: 0.25, y: 0.75 });
   assert.equal(readMessage({ type: "point", x: 2, y: 0.5 }), null);
   assert.equal(readMessage({ type: "point", x: "north", y: 0.5 }), null);
   assert.deepEqual(readMessage({ type: "say", text: "  click the blue button  " }), { type: "say", text: "click the blue button" });
   assert.equal(readMessage({ type: "say", text: "   " }), null);
   assert.equal(readMessage({ type: "say", text: "x".repeat(900) }).text.length, 500);
+  // The refusal a second helper receives, so they read a reason rather than
+  // waiting on a connection that will never open.
+  assert.deepEqual(readMessage({ type: "full" }), { type: "full" });
   assert.equal(readMessage({ type: "run", code: "alert(1)" }), null);
   assert.equal(readMessage("point"), null);
   assert.equal(readMessage(null), null);

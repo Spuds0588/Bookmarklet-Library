@@ -98,8 +98,17 @@
   let guestConn = null;
   let connections = new Set();
   let retries = 0;
+  let hostTries = 0;
   let destroyed = false;
   let started = false;
+
+  // Closing a window does not reliably close a data channel: the other side
+  // can sit with an open connection for minutes and lose every message. Each
+  // side pings, and trusts the room only while the other answers.
+  const BEAT_MS = 5000;
+  const SILENCE_MS = 16000;
+  let lastFromHost = 0;
+  const lastSeen = new Map();
 
   const uid = () => Math.random().toString(36).slice(2, 10);
   const setStatus = (text, state = "waiting") => {
@@ -116,7 +125,8 @@
   };
   const appendMessage = (data) => {
     if (!data || data.type !== "msg" || typeof data.text !== "string") return;
-    append({ text: data.text.slice(0, 2000), mine: data.mine });
+    // "mine" is the sender's business; a remote frame cannot colour our side.
+    append({ text: data.text.slice(0, 2000) });
   };
   const broadcast = (data, except = null) => {
     for (const connection of connections) {
@@ -133,6 +143,16 @@
   };
   const onData = (connection, data) => {
     if (!data || typeof data !== "object") return;
+    lastSeen.set(connection, Date.now());
+    if (data.type === "ping") {
+      try { connection.send({ type: "pong" }); } catch {}
+      return;
+    }
+    if (data.type === "pong") return;
+    if (data.type === "bye") {
+      try { connection.close(); } catch {}
+      return;
+    }
     if (data.type === "msg") {
       const message = { type: "msg", text: String(data.text || "").slice(0, 2000), id: String(data.id || "") };
       append(message);
@@ -141,6 +161,12 @@
   };
   const onGuestData = (data) => {
     if (!data || typeof data !== "object") return;
+    lastFromHost = Date.now();
+    if (data.type === "ping") {
+      if (guestConn?.open) { try { guestConn.send({ type: "pong" }); } catch {} }
+      return;
+    }
+    if (data.type === "pong" || data.type === "bye") return;
     if (data.type === "msg") appendMessage(data);
     if (data.type === "system") append({ type: "system", text: String(data.text || "").slice(0, 240) });
   };
@@ -149,6 +175,7 @@
     connection.on("data", onGuestData);
     connection.on("open", () => {
       retries = 0;
+      lastFromHost = Date.now();
       setStatus("Connected to the room", "online");
       sendButton.disabled = false;
       append({ type: "system", text: "You joined the room." });
@@ -202,6 +229,7 @@
   };
   const becomeGuest = () => {
     if (destroyed) return;
+    hostTries = 0;
     try { peer?.destroy(); } catch {}
     peer = null;
     host = false;
@@ -228,6 +256,7 @@
     });
     peer.on("connection", (connection) => {
       connections.add(connection);
+      lastSeen.set(connection, Date.now());
       connection.on("open", () => {
         setStatus("Someone joined", "online");
         broadcast({ type: "system", text: "Someone joined the room." });
@@ -243,7 +272,17 @@
     });
     peer.on("error", (error) => {
       if (error?.type === "unavailable-id") {
-        setTimeout(becomeGuest, 200);
+        // The id is still held by a socket that has not timed out yet — a
+        // reloaded tab, a crashed window. Waiting a moment beats demoting this
+        // page to guest of a host that is already gone.
+        hostTries += 1;
+        if (hostTries <= 2 && !destroyed) {
+          setStatus("Taking the room over…", "waiting");
+          setTimeout(becomeHost, 1200 * hostTries);
+        } else {
+          hostTries = 0;
+          setTimeout(becomeGuest, 200);
+        }
       } else if (!destroyed) {
         setStatus("Hosting failed. Trying again…", "error");
         setTimeout(becomeHost, 1600);
@@ -279,10 +318,40 @@
     }
   });
   $("close").addEventListener("click", () => window.close());
-  window.addEventListener("beforeunload", () => {
+
+  const beat = setInterval(() => {
+    if (destroyed) return;
+    const now = Date.now();
+    if (host) {
+      for (const connection of connections) {
+        if (now - (lastSeen.get(connection) ?? now) > SILENCE_MS) {
+          try { connection.close(); } catch {}
+          continue;
+        }
+        if (connection.open) { try { connection.send({ type: "ping" }); } catch {} }
+      }
+      return;
+    }
+    if (!guestConn?.open) return;
+    if (now - lastFromHost > SILENCE_MS) {
+      setStatus("The other side stopped answering. Looking for the room again…", "error");
+      try { guestConn.close(); } catch {}
+      return;
+    }
+    try { guestConn.send({ type: "ping" }); } catch {}
+  }, BEAT_MS);
+
+  // A goodbye is the courtesy; the pings are what catch a window that dies
+  // without one. Either way, nobody is left talking to a closed room.
+  const leave = () => {
+    if (destroyed) return;
     destroyed = true;
+    clearInterval(beat);
+    try { publish({ type: "bye" }); } catch {}
     try { peer?.destroy(); } catch {}
-  });
+  };
+  window.addEventListener("beforeunload", leave);
+  window.addEventListener("pagehide", leave);
 
   // Try the guest path first: if a host is already there this connects
   // immediately, and a room with no host promotes itself after two misses.
