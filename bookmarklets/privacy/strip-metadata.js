@@ -85,7 +85,7 @@
     if (marker === 0xe1) {
       const head = ascii(bytes, payload, 29);
       if (head.startsWith("Exif\0\0")) {
-        const gps = rangeIncludes(bytes, payload, end, [0x88, 0x25]);
+        const gps = exifHasGps(bytes, payload, end);
         return { label: "EXIF (camera, dates, software)", detail: gps ? "includes a GPS location" : "" };
       }
       if (head.startsWith("http://ns.adobe.com/xap/1.0/")) return { label: "XMP", detail: "editing history and creator" };
@@ -98,8 +98,26 @@
     return null;
   };
 
-  const rangeIncludes = (bytes, from, to, pair) => {
-    for (let index = from; index + 1 < to; index += 1) if (bytes[index] === pair[0] && bytes[index + 1] === pair[1]) return true;
+  // The GPS pointer is tag 0x8825 in IFD0, and how it is written depends on the
+  // TIFF header's byte order: the usual camera writes "II" (little-endian), a
+  // few write "MM". Reading the order is the difference between naming a real
+  // photo's location and quietly missing it.
+  const exifHasGps = (bytes, payload, end) => {
+    const tiff = payload + 6;
+    if (tiff + 8 > end) return false;
+    const order = ascii(bytes, tiff, 2);
+    if (order !== "II" && order !== "MM") return false;
+    const little = order === "II";
+    const read16 = (at) => (little ? bytes[at] | (bytes[at + 1] << 8) : (bytes[at] << 8) | bytes[at + 1]);
+    const read32 = (at) => (little ? u32le(bytes, at) : u32(bytes, at));
+    const ifd = tiff + read32(tiff + 4);
+    if (ifd + 2 > end) return false;
+    const count = read16(ifd);
+    for (let index = 0; index < count; index += 1) {
+      const at = ifd + 2 + index * 12;
+      if (at + 2 > end) return false;
+      if (read16(at) === 0x8825) return true;
+    }
     return false;
   };
 
@@ -222,6 +240,7 @@
   const stripPdf = (bytes) => {
     let text = latin1(bytes);
     const entries = [];
+    const warnings = [];
     const info = /\/Info\s+(\d+)\s+\d+\s+R/.exec(text);
     if (info) {
       const number = info[1];
@@ -240,6 +259,12 @@
           }
           text = text.slice(0, start) + body + text.slice(end);
         }
+      } else {
+        // Producer 6.5 and later put /Info inside an object stream. The only
+        // bytes to edit are compressed, and a re-compressed stream is a
+        // different length, which moves every offset in the file. Say so
+        // rather than leave an author in a file the panel calls clean.
+        warnings.push("The author fields are inside a compressed object, so they were left in place.");
       }
     }
     const meta = /\/Metadata\s+(\d+)\s+\d+\s+R/.exec(text);
@@ -260,7 +285,7 @@
         }
       }
     }
-    return { bytes: bytesOf(text), entries };
+    return { bytes: bytesOf(text), entries, warnings };
   };
 
   const kindOf = (name, bytes) => {
@@ -288,6 +313,7 @@
     return {
       kind,
       entries: result.entries,
+      warnings: result.warnings ?? [],
       bytes: result.bytes,
       name: cleanName(name),
       before: bytes.length,
@@ -295,8 +321,12 @@
     };
   };
 
+  // A PDF is blanked in place, so its cleaned copy can be exactly as long as
+  // the original; only having nothing to remove may keep the button off.
+  const canSave = (result) => Boolean(result && !result.error && result.entries.length);
+
   if (globalThis.__BL_TEST__) {
-    globalThis.__BL_TEST__.stripMetadata = { analyse, cleanName, kindOf, stripJpeg, stripPng, stripPdf, stripWebp, jpegSegments };
+    globalThis.__BL_TEST__.stripMetadata = { analyse, canSave, cleanName, kindOf, stripJpeg, stripPng, stripPdf, stripWebp, jpegSegments };
     return;
   }
 
@@ -438,11 +468,16 @@
     none.hidden = Boolean(found);
     count.textContent = String(found);
     heading.firstChild.textContent = "Found ";
-    save.disabled = !found || result.after >= result.before;
+    save.disabled = !canSave(result);
+    const caveat = result.warnings.length ? ` ${result.warnings.join(" ")}` : "";
     say(
       found
-        ? `${found} item${found === 1 ? "" : "s"} can be removed. The copy you save keeps the picture and changes nothing about it.`
-        : `${file.name} carries nothing this tool removes.`,
+        ? `${found} item${found === 1 ? "" : "s"} can be removed. ${
+            result.after < result.before
+              ? "The copy you save keeps the picture and changes nothing about it."
+              : "These are blanked in place, so the cleaned copy is the same size."
+          }${caveat}`
+        : `${file.name} carries nothing this tool removes.${caveat}`,
     );
   };
 
@@ -459,7 +494,11 @@
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 4000);
     save.disabled = true;
-    say(`Saved ${current.name} · ${size(current.before)} → ${size(current.after)}.`, "ok");
+    const change =
+      current.before === current.after
+        ? `${size(current.before)}, blanked in place`
+        : `${size(current.before)} → ${size(current.after)}`;
+    say(`Saved ${current.name} · ${change}.`, "ok");
   };
 
   const runDrop = (event) => {

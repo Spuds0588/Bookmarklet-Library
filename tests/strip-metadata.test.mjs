@@ -8,7 +8,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 globalThis.__BL_TEST__ = {};
 new Function(await readFile(path.join(root, "bookmarklets", "privacy", "strip-metadata.js"), "utf8"))();
-const { analyse, cleanName, kindOf, stripPng, stripWebp, stripJpeg } = globalThis.__BL_TEST__.stripMetadata;
+const { analyse, canSave, cleanName, kindOf, stripPng, stripWebp, stripJpeg } = globalThis.__BL_TEST__.stripMetadata;
 delete globalThis.__BL_TEST__;
 
 const fixture = (name) => readFile(path.join(root, "scripts", "fixtures", "metadata", name));
@@ -35,6 +35,32 @@ test("a camera JPEG loses its EXIF block and keeps its picture", async () => {
   assert.equal(has(stripped, "JFIF"), true);
   assert.equal(stripped.includes(0xff), true);
   assert.ok(latin1(stripped).length > 100, "the image data is still there");
+});
+
+// Most cameras write EXIF little-endian, so the GPS pointer is 25 88 rather
+// than 88 25. The byte scan this replaced found only the big-endian spelling and
+// told a real Nikon photo that it had no location.
+test("a little-endian EXIF block still reports its GPS pointer", () => {
+  const payload = Buffer.alloc(6 + 8 + 2 + 12 + 4);
+  payload.write("Exif\0\0", 0, "latin1");
+  const tiff = 6;
+  payload.write("II", tiff, "latin1");
+  payload.writeUInt16LE(42, tiff + 2);
+  payload.writeUInt32LE(8, tiff + 4);
+  payload.writeUInt16LE(1, tiff + 8);
+  payload.writeUInt16LE(0x8825, tiff + 10);
+  payload.writeUInt16LE(4, tiff + 12);
+  payload.writeUInt32LE(1, tiff + 14);
+  payload.writeUInt32LE(0, tiff + 18);
+  payload.writeUInt32LE(0, tiff + 22);
+  const length = Buffer.alloc(2);
+  length.writeUInt16BE(payload.length + 2);
+  const file = Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.from([0xff, 0xe1]), length, payload, Buffer.from([0xff, 0xd9])]);
+
+  const result = analyse("IMG_2041.jpg", file);
+  assert.deepEqual(result.entries.map((entry) => entry.label), ["EXIF (camera, dates, software)"]);
+  assert.match(result.entries[0].detail, /GPS/);
+  assert.ok(result.after < result.before, "the segment is still dropped");
 });
 
 test("a JPEG with no metadata says so instead of inventing a change", async () => {
@@ -120,8 +146,36 @@ test("a PDF loses its author fields and its XMP packet, at the same byte length"
   assert.ok(text.startsWith("%PDF-1.4"));
   assert.ok(text.includes("(Quarterly summary) Tj"), "the page content is untouched");
   assert.ok(text.includes("startxref"));
+  assert.deepEqual(result.warnings, [], "nothing was left behind in this one");
   // Parentheses and the key remain, so the dictionary still parses.
   assert.match(text, /\/Author \( {5,}\)/);
+});
+
+// Blanking a PDF in place keeps its byte length, so "the copy is not smaller"
+// is not the same as "there is nothing to save": a W-9 whose only metadata is
+// an XMP packet has to produce a cleaned file.
+test("a PDF whose fields are only blanked in place can still be saved", async () => {
+  const source = await fixture("report-with-author.pdf");
+  const result = analyse("summary.pdf", source);
+  assert.equal(result.after, result.before, "blanking keeps the length");
+  assert.ok(result.entries.length > 0);
+  assert.equal(canSave(result), true);
+
+  const clean = analyse("clean.jpg", stripJpeg(await fixture("photo-with-exif.jpg")).bytes);
+  assert.equal(clean.entries.length, 0);
+  assert.equal(canSave(clean), false, "nothing to remove means nothing to save");
+});
+
+// The IRS W-9 this was measured against keeps /Info inside an object stream,
+// where every byte is compressed. Blanking it would re-deflate to a different
+// length and move every xref offset, so the copy has to say what it left.
+test("a PDF whose /Info is compressed says the author was left in place", () => {
+  const text = ["%PDF-1.4", "1 0 obj", "<< /Type /Catalog >>", "endobj", "trailer", "<< /Size 2 /Root 1 0 R /Info 9 0 R >>", "%%EOF"].join("\n");
+  const result = analyse("w9.pdf", Buffer.from(text, "latin1"));
+  assert.equal(result.kind, "pdf");
+  assert.equal(result.entries.length, 0);
+  assert.match(result.warnings.join(" "), /compressed object/);
+  assert.equal(canSave(result), false, "there is nothing this tool can change here");
 });
 
 test("a file that is none of the four is refused by name", () => {
