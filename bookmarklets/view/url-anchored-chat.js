@@ -1,14 +1,23 @@
 /**
  * @name 🔒 URL-Anchored Secret Chat
  * @category view
- * @description Open an ephemeral PeerJS chat shared by everyone on this exact page URL.
+ * @description Open an ephemeral PeerJS chat shared by everyone on this exact page — path and query included, so two records on one address do not share a room.
  * @tags chat, peerjs, webrtc, url, secret, room, p2p
  * @traits network, web-app, third-party, no-cors
  * @added 2026-10-28
  * @featured false
  */
 (async () => {
-  const source = location.origin + location.pathname;
+  // The query belongs to the room: `?id=1` and `?id=2` are two different
+  // records on one path, and merging their chats would put two conversations
+  // about different things in one room. Parameter order is not meaning, so it
+  // is sorted away; the fragment is in-page state, so it is left out.
+  const query = [...new URLSearchParams(location.search)].sort(
+    ([leftKey, leftValue], [rightKey, rightValue]) =>
+      leftKey.localeCompare(rightKey) || (leftValue < rightValue ? -1 : leftValue > rightValue ? 1 : 0),
+  );
+  const search = query.length ? `?${new URLSearchParams(query).toString()}` : "";
+  const source = location.origin + location.pathname + search;
   const pageTitle = (document.title || location.pathname).slice(0, 160);
   const pageUrl = location.href.slice(0, 2000);
   const popup = window.open("about:blank", "bl-url-chat", "popup=yes,width=430,height=640,menubar=no,status=no,toolbar=no");

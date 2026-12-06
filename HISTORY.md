@@ -2,6 +2,11 @@
 
 What has been done, in order. Newest entries first.
 
+## The room key was too broad
+
+- **🔒 URL-Anchored Secret Chat keyed a room on the origin and the path only.** `?id=1` and `?id=2` are two different records on one address, so a chat about one could appear in the other's room. The key now includes the query, sorted, so `?a=1&b=2` and `?b=2&a=1` are one room; the fragment stays out because two readers at different sections of one document still want the same room. Driven on example.com, en.wikipedia.org and a local page: the same page twice is one room, a different site is another, two `?id=` values are two, and parameter order changes nothing.
+- **Both tools ran on different origins in a row.** Chat held a room across three origins at once — 127.0.0.1:4173, 127.0.0.1:4174 and localhost:4173/4174 — through three consecutive passes, each drawing a different three-origin set, 16 checks each: everyone's line delivered once to both other windows, the host noticing a closing window, the remaining guest taking the room over. A fourth pass put a third participant in the codespace, on another network: the host noticed that browser die in 18–21 s and the other guest received "Someone left the room." Support's launcher opened its real pop-up from example.com, and its blocked-pop-up panel linked to a page that loads.
+
 ## A room that notices when the other window dies
 
 - **🖥️ Share Screen for Support tells a second helper why they are not getting in.** The host closed a third connection without a word, so a person who joined a room that already had a helper sat on "Looking for that session…" for ever. The host now sends `{type:"full"}` first and the page says the session already has a helper; the first helper is untouched; and a join that neither opens nor errors gives up after 15 s with "No answer from that session." Driven in headed Chrome with one sharer and two helpers, plus a well-formed code for a room nobody opened and a three-character code.
