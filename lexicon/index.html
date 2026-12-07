@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta name="description" content="A browser edition of Liddell–Scott–Jones, A Greek-English Lexicon, with its senses, quotations and references, linked to Perseus and Logeion." />
+    <title>LSJ · A Greek–English Lexicon</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="masthead">
+      <div class="brand">
+        <span class="mark">ΛΕΞΙΚΟΝ</span>
+        <h1>A Greek–English Lexicon</h1>
+        <p class="sub">Liddell–Scott–Jones, 9th edition (1940), with the 1968 supplement</p>
+      </div>
+      <form class="search" role="search" autocomplete="off">
+        <label class="mono" for="q">Look up a headword</label>
+        <div class="search-row">
+          <input id="q" type="search" name="word" spellcheck="false" placeholder="λόγος or logos" aria-describedby="search-help" />
+          <button type="submit">Look up</button>
+        </div>
+        <p id="search-help" class="mono" style="margin: 6px 0 0; color: var(--muted)">Greek letters or transliteration</p>
+        <div id="suggestions" class="suggestions" role="listbox" aria-label="Headwords" hidden></div>
+      </form>
+    </header>
+
+    <nav id="letters" class="letters" aria-label="Browse by letter"></nav>
+
+    <main id="main">
+      <noscript>
+        <section class="intro">
+          <h2>A browser edition of the LSJ</h2>
+          <p>This page reads the lexicon’s entries from data files beside it, so it needs JavaScript. The text is Liddell–Scott–Jones, <i>A Greek-English Lexicon</i>, 9th edition (1940), digitised by the Perseus Digital Library and published under CC BY-SA 4.0.</p>
+        </section>
+      </noscript>
+    </main>
+
+    <footer id="colophon" class="colophon"></footer>
+    <div id="status" class="status" role="status" aria-live="polite" hidden></div>
+
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

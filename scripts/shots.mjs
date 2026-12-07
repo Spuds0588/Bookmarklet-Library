@@ -46,9 +46,9 @@ const DEMO_URL = "http://127.0.0.1:4321/?utm_source=demo&utm_campaign=field-guid
  */
 const STEPS = {
   "draw-on-page": [{ drag: [230, 300, 780, 545] }, { wait: 400 }],
-  // The dictionary answers over the network after the panel opens, so hold the
-  // capture until the entry is on screen rather than photographing the lookup.
-  "greek-word-lookup": [{ wait: 2600 }],
+  // The panel frames the lexicon page, which fetches and renders the entry after
+  // the panel opens; hold the capture until that entry is on screen.
+  "greek-word-lookup": [{ wait: 3200 }],
   "blur-picker": [{ click: ".ad-slot" }, { wait: 400 }],
 
   "advanced-find": [{ type: "demo", into: "#searchInput" }, { wait: 400 }],
@@ -490,6 +490,7 @@ const PREP = {
   // The lookup reads the selection when it runs, so select the fixture's Greek
   // word first: the capture then shows an entry, not the empty prompt.
   "greek-word-lookup": [
+    'globalThis.__BL_LEXICON_BASE__ = "http://127.0.0.1:4321/lexicon/"',
     `(() => {
       const node = document.getElementById("greek-sample");
       if (!node) return false;
@@ -1259,6 +1260,7 @@ const PAGE_TYPES = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
   ".txt": "text/plain; charset=utf-8",
   ".svg": "image/svg+xml",
 };
@@ -1321,6 +1323,31 @@ async function serveFixture() {
         const body = await readFile(path.join(root, "bookmarklets", "devtools", "webmcp-bridge.js"));
         response.writeHead(200, {
           "content-type": "text/javascript; charset=utf-8",
+          "content-length": body.length,
+          "cache-control": "no-store",
+        });
+        response.end(body);
+        return;
+      }
+      // The lexicon panel frames the library's own page, which then reads its
+      // data files. Serve them all so the capture runs without the live site.
+      if (pathname === "/lexicon") {
+        response.writeHead(302, { location: "/lexicon/" });
+        response.end();
+        return;
+      }
+      if (pathname.startsWith("/lexicon/")) {
+        const name = pathname.slice("/lexicon/".length) || "index.html";
+        const lexiconDir = path.join(root, "lexicon");
+        const file = path.normalize(path.join(lexiconDir, name));
+        if (!file.startsWith(lexiconDir + path.sep)) {
+          response.writeHead(404);
+          response.end("not found");
+          return;
+        }
+        const body = await readFile(file);
+        response.writeHead(200, {
+          "content-type": PAGE_TYPES[path.extname(file)] ?? "application/octet-stream",
           "content-length": body.length,
           "cache-control": "no-store",
         });
