@@ -1,27 +1,36 @@
 # Lexicon
 
-A browser edition of **Liddell–Scott–Jones, _A Greek–English Lexicon_, 9th edition (1940), with the 1968 supplement** — the standard scholarly dictionary of ancient Greek. The page reads the whole lexicon from data files beside it; the Ancient Greek lookup bookmarklet frames it with the selected word.
+A browser edition of two classical Greek lexica:
+
+- **Liddell–Scott–Jones, _A Greek–English Lexicon_, 9th edition (1940), with the 1968 supplement** — the full scholarly dictionary, 116,501 entries, for depth and for the history of a word's use.
+- **Liddell & Scott, _An Intermediate Greek–English Lexicon_ (1889), "Middle Liddell"** — 36,490 entries, the shorter account a reader usually wants first.
+
+The page reads both from data files beside it and switches between them for the same headword. The Ancient Greek lookup bookmarklet frames the page with the selected word.
 
 ## Where the text comes from
 
-- The text is the Perseus Digital Library's digitisation, published by [PerseusDL/lexica](https://github.com/PerseusDL/lexica) under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Perseus asks that reuse credit the library in a bibliographic form with a link and identify the source repository: both are in the page's colophon.
-- The XML used here is [Giuseppe Celano's Unicode conversion](https://github.com/gcelano/LSJ_GreekUnicode) of the Perseus files (the originals are in Beta Code).
-- The LSJ itself is public domain; the electronic edition carries the Perseus licence. The derived files under `data/` are offered under the same CC BY-SA 4.0.
+- Both texts are the Perseus Digital Library's digitisation. The LSJ is published by [PerseusDL/lexica](https://github.com/PerseusDL/lexica) under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); Middle Liddell is Perseus text `1999.04.0058`, published by [blinskey/middle-liddell](https://github.com/blinskey/middle-liddell) under [CC BY-SA 3.0 US](https://creativecommons.org/licenses/by-sa/3.0/us/). Perseus asks that reuse credit the library in a bibliographic form with a link and identify the source repository: both are in the page's colophon.
+- The LSJ XML used here is [Giuseppe Celano's Unicode conversion](https://github.com/gcelano/LSJ_GreekUnicode) of the Perseus files. Middle Liddell is kept in Perseus's Beta Code, and the build converts it: `lo/gos` → `λόγος`, `o(` → `ὁ` (the parenthesis is the rough breathing, not the smooth one). Only text marked `lang="greek"` is converted, because the Latin glosses in the same entry (`oratio`, `ratio`) would otherwise turn into nonsense.
+- Both lexica themselves are public domain; the electronic editions carry the Perseus licences. The derived files under `data/` are offered under the same licences as their sources.
 
 ## What the data is, and is not
 
-The build keeps each entry whole: the headword, its article or gender, its part of speech, the lead note, every sense at its own depth, the Greek quotations and the references that support them. Removing the quotations was tried and rejected — the LSJ's punctuation hangs on them, so a sense read `account of money handled,;` with the evidence gone.
+The build keeps each entry whole: the headword, its article or gender, its part of speech, the lead note, every sense at its own depth, the Greek quotations and the references that support them. Removing the quotations was tried and rejected — the LSJ's punctuation hangs on them, so a sense read `account of money handled,;` with the evidence gone. Middle Liddell's senses are numbered by the `level` attribute it prints, so its (A)/(B) divisions and their roman numerals keep their shape.
 
-What the data does **not** carry is a link on each individual reference. There are 551,331 of them; the URNs alone were most of the file size, and the Perseus entry link on every page opens the same entry with each citation hyperlinked. The page prints the bibliographic citation for the entry, and every entry links to Logeion (LSJ, Middle Liddell and the other classical lexica) and lsj.gr.
+What the data does **not** carry is a link on each individual reference. There are 551,331 of them in the LSJ; the URNs alone were most of the file size, and the Perseus entry link on every page opens the same entry with each citation hyperlinked.
+
+Instead, each entry carries the links a scholar would open next: its own entry at Perseus (the LSJ by Perseus id, Middle Liddell by Beta Code key), the Perseus Word Study Tool for an inflected form, [Logeion](https://logeion.uchicago.edu/) (which adds Autenrieth for Homer, Abbott-Smith for the New Testament and Bailly), [lsj.gr](https://lsj.gr/) and a Scaife corpus search. The page prints the bibliographic citation for the entry it is showing, naming the lexicon actually being read.
 
 The page explains how to read an entry: Roman numerals are the main sense divisions, arabic numerals and letters the finer ones, indentation follows that order, and the small grammatical abbreviations are listed in a legend.
 
 ## Data files
 
 ```
-data/meta.json            counts, letters, source and licence for the colophon
-data/index/<letter>.json  [[lemma, homograph, perseus id, article], …] for one letter
-data/e/<prefix>.json      full entries whose headword starts with that prefix
+data/meta.json               counts, lexica (name, citation, licence, data path), source
+data/index/<letter>.json     [[lemma, homograph, perseus id, article], …] for one letter
+data/e/<prefix>.json         LSJ entries whose headword starts with that prefix
+data/ml/index/<letter>.json  the same index for Middle Liddell
+data/ml/e/<prefix>.json      Middle Liddell entries
 ```
 
 `<letter>` is one Latin letter from the table in the build script (α a, β b, γ g, δ d, ε e, ζ z, η h, θ q, ι i, κ k, λ l, μ m, ν n, ξ c, ο o, π p, ρ r, σ s, τ t, υ u, φ f, χ x, ψ y, ω w). `<prefix>` is the same table applied to the first two letters of the folded headword (`λόγος` → `lo`, `ἄνθρωπος` → `an`); a one-letter headword uses one letter (`a.json`). Anything that does not start with a Greek letter is in `other.json`.
@@ -41,19 +50,20 @@ An entry looks like this:
 }
 ```
 
-`lv` is the sense depth, `n` the number the LSJ prints, `g` the article or gender, `p` the part of speech, `d` a dialect label, `e` an etymology.
+`lv` is the sense depth, `n` the number the lexicon prints, `g` the article or gender, `p` the part of speech, `d` a dialect label, `e` an etymology. Middle Liddell's entries use the same keys; its article and headword arrive in `t` ("λόγος, ὁ") because that is how Perseus stores them.
+
+The page fetches a lexicon's letter index to see whether it has a headword at all, so a source that lacks the word is offered disabled rather than silently dropped, and a word the requested source lacks is answered from the other one.
 
 ## Rebuilding
 
-The source XML is about 228 MB and is not committed. Download the 27 files from
-`https://github.com/gcelano/LSJ_GreekUnicode` (`grc.lsj.perseus-eng1.xml` … `eng27.xml`), then:
+The source XML is not committed: the LSJ is about 228 MB in 27 files, Middle Liddell one 23 MB file. Download the LSJ files from `https://github.com/gcelano/LSJ_GreekUnicode` (`grc.lsj.perseus-eng1.xml` … `eng27.xml`) and Middle Liddell's `Perseus_text_1999.04.0058.xml` from `https://github.com/blinskey/middle-liddell`, then:
 
 ```sh
-node scripts/build-lexicon.mjs --source=/path/to/the/xml
+node --max-old-space-size=4096 scripts/build-lexicon.mjs --source=/path/to/the/lsj/xml --ml=/path/to/Perseus_text_1999.04.0058.xml
 ```
 
-That writes `data/` (about 41 MB of entries and 4 MB of indexes) and `meta.json`. The script is deterministic apart from `meta.json`'s build date, which the page prints.
+That writes `data/` (41 MB of LSJ entries and 4 MB of indexes) and `data/ml/` (9 MB of entries and 1 MB of indexes), then `meta.json`. Leaving out `--ml` leaves the existing Middle Liddell files as they are. The script is deterministic apart from `meta.json`'s build date.
 
 ## Licence and attribution
 
-> Text provided by the Perseus Digital Library, with funding from the National Endowment for the Humanities. Original version available at <https://www.perseus.tufts.edu/>. Unicode text from Giuseppe Celano's conversion of the Perseus edition. Reused under CC BY-SA 4.0.
+> Text provided by the Perseus Digital Library, with funding from the National Endowment for the Humanities. Original version available at <https://www.perseus.tufts.edu/>. LSJ Unicode text from Giuseppe Celano's conversion of the Perseus edition, reused under CC BY-SA 4.0. Middle Liddell text from Perseus (`1999.04.0058`), reused under CC BY-SA 3.0 US.

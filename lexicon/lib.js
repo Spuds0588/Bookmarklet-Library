@@ -1,5 +1,5 @@
-/* The pure part of the lexicon page: folding, transliteration, routing and
- * matching. No DOM and no fetch, so tests can run it in Node. */
+/* The pure part of the lexicon page: folding, transliteration, Beta Code,
+ * routing and matching. No DOM and no fetch, so tests can run it in Node. */
 
 /* File letters: one Latin letter per Greek letter, the same table
  * scripts/build-lexicon.mjs uses for its chunk names. */
@@ -116,6 +116,13 @@ export function matchEntries(entries, word) {
   return { entries: [], how: "none" };
 }
 
+/* The same match against a letter index, whose rows are
+ * [lemma, homograph, perseus id, article]. */
+export function matchIndex(rows, word) {
+  const list = (Array.isArray(rows) ? rows : []).map(([l, h, id, g]) => ({ l, h, id, g }));
+  return matchEntries(list, word);
+}
+
 /* Headwords worth offering when the exact word is missing: same first four
  * letters after folding, so λόγου still shows λόγος and λογίζομαι. */
 export function suggestHeadwords(entries, word, limit = 12) {
@@ -130,13 +137,89 @@ export function suggestHeadwords(entries, word, limit = 12) {
     .slice(0, limit);
 }
 
-export function bibliographicCitation(entry) {
+export function bibliographicCitation(entry, lexicon) {
   const hom = entry?.h > 1 ? ` (${entry.h})` : "";
-  return `Liddell, Scott & Jones, A Greek–English Lexicon, 9th ed. with the 1968 supplement (Oxford: Clarendon, 1940), s.v. “${entry?.l ?? ""}”${hom}.`;
+  const title = lexicon?.citation ?? "";
+  return `${title}, s.v. “${entry?.l ?? ""}”${hom}.`;
+}
+
+/* Perseus Beta Code, the encoding its lexica are stored in. Middle Liddell is
+ * read from it and the Perseus deep links are written in it. */
+const BETA_LETTER = {
+  a: "α", b: "β", g: "γ", d: "δ", e: "ε", z: "ζ", h: "η", q: "θ", i: "ι",
+  k: "κ", l: "λ", m: "μ", n: "ν", c: "ξ", o: "ο", p: "π", r: "ρ", s: "σ",
+  j: "ς", t: "τ", u: "υ", f: "φ", x: "χ", y: "ψ", w: "ω",
+};
+const GREEK_BETA = Object.fromEntries(
+  Object.entries(BETA_LETTER).map(([beta, greek]) => [greek, beta === "j" ? "s" : beta]),
+);
+/* In Beta Code `(` is the rough breathing and `)` the smooth one: ὁ is o( and
+ * ἀ is a). Getting these the wrong way round turns every aspirate into a
+ * smooth vowel, which is the sort of error a dictionary must not make. */
+const BETA_MARK = {
+  "(": "\u0314", ")": "\u0313", "/": "\u0301", "\\": "\u0300",
+  "=": "\u0302", "|": "\u0345", "+": "\u0308",
+};
+const MARK_BETA = {
+  "\u0314": "(", "\u0313": ")", "\u0301": "/", "\u0300": "\\",
+  "\u0302": "=", "\u0345": "|", "\u0308": "+",
+};
+
+/* Beta Code to Unicode: base letter, then breathing, accent and iota
+ * subscript as combining marks, composed afterwards. A trailing s is a final
+ * sigma, which is what a Greek word ends with. */
+export function betaToUnicode(value) {
+  const text = String(value ?? "");
+  let out = "";
+  for (let index = 0; index < text.length; index += 1) {
+    let letter = text[index];
+    let upper = false;
+    if (letter === "*") {
+      upper = true;
+      letter = text[++index] ?? "";
+    }
+    const base = BETA_LETTER[letter];
+    if (!base) {
+      out += (upper ? "*" : "") + letter;
+      continue;
+    }
+    let marks = "";
+    while (index + 1 < text.length && BETA_MARK[text[index + 1]]) marks += BETA_MARK[text[++index]];
+    const atEnd = index + 1 >= text.length || !/[A-Za-z*]/.test(text[index + 1]);
+    const greek = upper ? base.toUpperCase() : letter === "s" && atEnd ? "ς" : base;
+    out += (greek + marks).normalize("NFC");
+  }
+  return out;
+}
+
+/* Unicode to Beta Code, for the Perseus deep links: λόγος → lo/gos. */
+export function unicodeToBeta(value) {
+  let out = "";
+  for (const character of String(value ?? "").normalize("NFD")) {
+    if (/\p{M}/u.test(character)) {
+      out += MARK_BETA[character] ?? "";
+      continue;
+    }
+    const lower = character.toLowerCase();
+    const beta = GREEK_BETA[lower];
+    if (!beta) {
+      out += character;
+      continue;
+    }
+    out += (character !== lower ? "*" : "") + beta;
+  }
+  return out;
 }
 
 export const perseusUrl = (id) =>
-  id ? `https://www.perseus.tufts.edu/hopper/text?doc=Perseus:text:1999.04.0057:entry=${encodeURIComponent(id)}` : "https://www.perseus.tufts.edu/hopper/collection?collection=Perseus:collection:Greco-Roman";
+  id
+    ? `https://www.perseus.tufts.edu/hopper/text?doc=Perseus:text:1999.04.0057:entry=${encodeURIComponent(id)}`
+    : "https://www.perseus.tufts.edu/hopper/collection?collection=Perseus:collection:Greco-Roman";
+export const perseusMiddleLiddellUrl = (word) =>
+  `https://www.perseus.tufts.edu/hopper/text?doc=Perseus:text:1999.04.0058:entry=${encodeURIComponent(unicodeToBeta(word))}`;
+export const perseusMorphUrl = (word) =>
+  `https://www.perseus.tufts.edu/hopper/morph?l=${encodeURIComponent(unicodeToBeta(word))}&la=greek`;
+export const scaifeSearchUrl = (word) => `https://scaife.perseus.org/search/?q=${encodeURIComponent(word)}`;
 export const logeionUrl = (word) => `https://logeion.uchicago.edu/lookup/${encodeURIComponent(word)}`;
 export const lsjGrUrl = (word) => `https://lsj.gr/wiki/${encodeURIComponent(word)}`;
 

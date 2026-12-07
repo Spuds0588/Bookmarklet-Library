@@ -4,6 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+  betaToUnicode,
   bibliographicCitation,
   cleanWord,
   FILE_LETTER,
@@ -13,11 +14,16 @@ import {
   logeionUrl,
   lsjGrUrl,
   matchEntries,
+  matchIndex,
   parseTarget,
+  perseusMiddleLiddellUrl,
+  perseusMorphUrl,
   perseusUrl,
   prefixOf,
+  scaifeSearchUrl,
   suggestHeadwords,
   translit,
+  unicodeToBeta,
 } from "../lexicon/lib.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -93,12 +99,53 @@ test("a near miss offers headwords with the same stem", () => {
   assert.deepEqual(suggestHeadwords(entries, ""), []);
 });
 
-test("the citation and the links name the source", () => {
-  assert.match(bibliographicCitation({ l: "λόγος", h: 1 }), /Liddell, Scott & Jones.*s\.v\. “λόγος”\./);
-  assert.match(bibliographicCitation({ l: "ἀ", h: 2 }), /“ἀ” \(2\)\./);
+test("the citation names the lexicon that is being read", () => {
+  const lsj = { id: "lsj", citation: "Liddell, Scott & Jones, A Greek–English Lexicon, 9th ed. (Oxford: Clarendon, 1940)" };
+  const ml = { id: "ml", citation: "Liddell & Scott, An Intermediate Greek–English Lexicon (Oxford: Clarendon, 1889)" };
+  assert.match(bibliographicCitation({ l: "λόγος", h: 1 }, lsj), /Liddell, Scott & Jones.*s\.v\. “λόγος”\./);
+  assert.match(bibliographicCitation({ l: "λόγος", h: 1 }, ml), /Intermediate Greek–English Lexicon.*s\.v\. “λόγος”\./);
+  assert.match(bibliographicCitation({ l: "ἀ", h: 2 }, lsj), /“ἀ” \(2\)\./);
   assert.equal(perseusUrl("n63772"), "https://www.perseus.tufts.edu/hopper/text?doc=Perseus:text:1999.04.0057:entry=n63772");
   assert.match(logeionUrl("λόγος"), /^https:\/\/logeion\.uchicago\.edu\/lookup\//);
   assert.match(lsjGrUrl("λόγος"), /^https:\/\/lsj\.gr\/wiki\//);
+});
+
+test("the deep links go to the entry in the lexicon a scholar would open", () => {
+  assert.equal(
+    perseusMiddleLiddellUrl("λόγος"),
+    "https://www.perseus.tufts.edu/hopper/text?doc=Perseus:text:1999.04.0058:entry=lo%2Fgos",
+    "Perseus reads Middle Liddell in Beta Code",
+  );
+  assert.equal(perseusMorphUrl("λόγος"), "https://www.perseus.tufts.edu/hopper/morph?l=lo%2Fgos&la=greek");
+  assert.equal(scaifeSearchUrl("ἄνθρωπος"), "https://scaife.perseus.org/search/?q=%E1%BC%84%CE%BD%CE%B8%CF%81%CF%89%CF%80%CE%BF%CF%82");
+});
+
+test("Beta Code keeps the breathing and the accent the lexicon prints", () => {
+  assert.equal(betaToUnicode("lo/gos"), "λόγος");
+  assert.equal(betaToUnicode("a)nh/r"), "ἀνήρ");
+  assert.equal(betaToUnicode("o("), "ὁ", "( is the rough breathing, so o( is the article");
+  assert.equal(betaToUnicode("a)"), "ἀ", ") is the smooth breathing");
+  assert.equal(betaToUnicode("qeo/s"), "θεός");
+  assert.equal(betaToUnicode("a)/nqrwpos"), "ἄνθρωπος");
+  assert.equal(betaToUnicode("*a"), "Α");
+
+  assert.equal(unicodeToBeta("λόγος"), "lo/gos");
+  assert.equal(unicodeToBeta("ὁ"), "o(");
+  assert.equal(unicodeToBeta("ἄνθρωπος"), "a)/nqrwpos");
+  for (const word of ["λόγος", "ἀνήρ", "ψυχή", "ἄνθρωπος", "θεός", "ὁ"]) {
+    assert.equal(betaToUnicode(unicodeToBeta(word)), word, `${word} survives the round trip`);
+  }
+});
+
+test("a letter index answers in the same shapes as the entries", () => {
+  const rows = [
+    ["λόγος", 1, "n63772", "ὁ"],
+    ["λόγος", 2, "n63773", "ὁ"],
+  ];
+  assert.equal(matchIndex(rows, "λόγος").entries.length, 2);
+  assert.equal(matchIndex(rows, "λογος").how, "folded");
+  assert.equal(matchIndex(rows, "λόγου").how, "none");
+  assert.equal(matchIndex(null, "λόγος").how, "none");
 });
 
 test("the built data is whole and the page can find its files", async () => {
@@ -107,6 +154,13 @@ test("the built data is whole and the page can find its files", async () => {
   assert.ok(meta.headwords > 116000, "the letter indexes cover the lexicon");
   assert.equal(meta.source.licence, "CC BY-SA 4.0");
   assert.match(meta.source.text, /^https:\/\/github\.com\/PerseusDL\/lexica/);
+
+  assert.deepEqual(meta.lexica.map((lexicon) => lexicon.id), ["lsj", "ml"], "the page offers both lexica");
+  const ml = meta.lexica[1];
+  assert.equal(ml.path, "ml", "Middle Liddell sits in its own folder");
+  assert.ok(ml.entries > 36000, "Middle Liddell was built, not skipped");
+  assert.match(ml.citation, /Intermediate Greek–English Lexicon/);
+  assert.match(ml.licence, /CC BY-SA 3\.0 US/);
 
   const counts = Object.values(meta.counts).reduce((sum, count) => sum + count, 0);
   assert.equal(counts, meta.headwords, "every headword is in a letter index");
@@ -122,6 +176,20 @@ test("the built data is whole and the page can find its files", async () => {
     const sample = list.find(([, hom], index) => index % 7 === 0 && hom >= 1) ?? list[0];
     await stat(path.join(data, "e", `${prefixOf(sample[0])}.json`));
   }
+});
+
+test("the Middle Liddell entry is its own text, in Greek letters", async () => {
+  const list = JSON.parse(await readFile(path.join(data, "ml", "e", "lo.json"), "utf8"));
+  const { entries } = matchEntries(list, "λόγος");
+  assert.equal(entries.length, 1);
+  const [entry] = entries;
+  assert.equal(entry.id, "n19870");
+  assert.equal(entry.t, "λόγος, ὁ", "the lead is the headword and its article");
+  assert.ok(entry.s.length > 20, "the shorter lexicon is still a full entry");
+  const text = entry.s.map((sense) => sense.t).join(" ");
+  assert.match(text, /oratio/, "the English senses are kept");
+  assert.match(text, /λόγου ἕνεκα/, "the Greek quotations are converted from Beta Code");
+  assert.doesNotMatch(text, /lo\/gos|a\)nh\/r/, "the Beta Code was converted, not copied");
 });
 
 test("the LSJ entry for λόγος is the lexicon's, with its quotations and references", async () => {

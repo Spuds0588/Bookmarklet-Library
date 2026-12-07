@@ -2,6 +2,13 @@
 
 What has been done, in order. Newest entries first.
 
+## Two lexica, and the doors out of them
+
+- **Middle Liddell sits beside the LSJ, switched by a source row.** One dictionary is never how a classicist works: the LSJ gives the history and the evidence, the shorter Intermediate Lexicon gives the answer. Perseus's `1999.04.0058` (36,490 entries, CC BY-SA 3.0 US, from `blinskey/middle-liddell`) is now built by the same script into `data/ml/` and offered as a second tab for the same headword. Where a lexicon lacks the word its tab is disabled rather than hidden, and a word the requested source lacks is answered from the other one.
+- **The conversion that was worth checking twice.** Middle Liddell is Beta Code, and in Beta Code `(` is the *rough* breathing: ὁ is `o(`, ἀ is `a)`. Written the other way, every aspirated vowel comes out smooth and the dictionary quietly misleads — λόγος, ἀνήρ, ἄνθρωπος and ψυχή are now pinned in tests, along with a full round trip through `unicodeToBeta`. Only nodes marked `lang="greek"` are converted; the Latin glosses in the same entry (`oratio`, `ratio`) stay Latin.
+- **Each entry opens the doors a scholar would open.** Perseus's own entry (LSJ by Perseus id, Middle Liddell by Beta key), the Word Study Tool for an inflected form, Logeion for Autenrieth, Abbott-Smith and Bailly, lsj.gr, and a Scaife corpus search — and the citation names the lexicon being read, not always the LSJ. The links are built in `lexicon/lib.js` and tested by their exact shape, because Perseus serves a bot page to curl, Scaife runs a bot check and lsj.gr sits behind Cloudflare.
+- **Driven in the browser.** λόγος showed both tabs, 64 LSJ senses and 26 Middle Liddell ones, each with its own citation; switching rewrote the URL to `?word=λόγος&src=ml`; `λογεῖον`, which Middle Liddell has only under a different accent, still matched; `λόγου` gave the inflected-form miss with the Perseus parser and Logeion offered; the page reported no console errors.
+
 ## The lexicon is ours now
 
 - **🏛️ Ancient Greek lookup now opens our own LSJ page.** The first version asked Wiktionary, which is the only classical lexicon whose API answers a browser's cross-origin request. That is a technical fact, not a scholarly one, and a crowd-written dictionary is not what a project on a Greek word should cite. `lexicon/` is a page in the repo that loads the **Liddell–Scott–Jones, 9th edition (1940)** itself, and the bookmarklet frames it with the selected word.

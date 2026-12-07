@@ -9,9 +9,13 @@ import {
   logeionUrl,
   lsjGrUrl,
   matchEntries,
+  matchIndex,
   parseTarget,
+  perseusMiddleLiddellUrl,
+  perseusMorphUrl,
   perseusUrl,
   prefixOf,
+  scaifeSearchUrl,
   suggestHeadwords,
   translit,
 } from "./lib.js";
@@ -30,6 +34,8 @@ document.body.classList.toggle("embedded", embedded);
 const indexes = new Map();
 const chunks = new Map();
 let meta = null;
+
+const lexica = () => meta?.lexica ?? [];
 
 const el = (tag, className, text) => {
   const node = document.createElement(tag);
@@ -57,23 +63,39 @@ const say = (message) => {
   status.hidden = !message;
 };
 
-const chunkFor = async (word) => {
+const dataPath = (lexicon, folder, name) =>
+  `data/${lexicon?.path ? `${lexicon.path}/` : ""}${folder}/${name}.json`;
+
+const chunkFor = async (lexicon, word) => {
   const prefix = prefixOf(word);
   if (prefix === "other") return [];
-  if (!chunks.has(prefix)) chunks.set(prefix, await json(`data/e/${prefix}.json`));
-  return chunks.get(prefix);
+  const key = `${lexicon.id}:${prefix}`;
+  if (!chunks.has(key)) chunks.set(key, await json(dataPath(lexicon, "e", prefix)));
+  return chunks.get(key);
 };
 
-const indexFor = async (letter) => {
+const indexFor = async (lexicon, letter) => {
   if (!FILE_LETTER[letter]) return [];
-  if (!indexes.has(letter)) indexes.set(letter, await json(`data/index/${FILE_LETTER[letter]}.json`));
-  return indexes.get(letter);
+  const key = `${lexicon.id}:${letter}`;
+  if (!indexes.has(key)) indexes.set(key, await json(dataPath(lexicon, "index", FILE_LETTER[letter])));
+  return indexes.get(key);
 };
 
-const notifyParent = (word) => {
+/* Which lexica carry this headword, so the page can offer each of them and
+ * say where it is absent rather than silently showing one. */
+const sourcesFor = async (word) =>
+  Promise.all(
+    lexica().map(async (lexicon) => {
+      const letter = fold(word)[0] ?? "";
+      const rows = await indexFor(lexicon, letter).catch(() => []);
+      return { lexicon, has: matchIndex(rows, word).entries.length > 0 };
+    }),
+  );
+
+const notifyParent = (word, src) => {
   if (window.parent === window) return;
   try {
-    window.parent.postMessage({ type: "bl-lexicon-ready", word: word ?? "" }, "*");
+    window.parent.postMessage({ type: "bl-lexicon-ready", word: word ?? "", lexicon: src ?? "" }, "*");
   } catch {
     /* A parent that is gone is not this page's problem. */
   }
@@ -83,37 +105,33 @@ const notifyParent = (word) => {
 
 function renderMasthead() {
   if (!meta) return;
+  const total = lexica().reduce((sum, lexicon) => sum + (lexicon.entries ?? 0), 0);
   document.querySelector(".masthead .sub").textContent =
-    `${meta.source.name.replace(/, with the 1968 supplement$/, "")} · ${meta.headwords.toLocaleString("en")} headwords`;
+    `${lexica().map((lexicon) => lexicon.short).join(" and ")} · ${total.toLocaleString("en")} entries from the Perseus Digital Library`;
 }
 
 function renderColophon() {
   colophon.replaceChildren();
   if (!meta) return;
-  const line = el("p");
-  line.append(
-    el("span", "mono", "Source"),
-    document.createTextNode(` ${meta.source.name}. Digitised by the `),
-    link("Perseus Digital Library", meta.source.text),
-    document.createTextNode("; Unicode text from "),
-    link("Giuseppe Celano’s conversion", meta.source.unicode),
-    document.createTextNode(`. ${meta.entries.toLocaleString("en")} entries, built ${meta.built}.`),
-  );
-  const licence = el("p");
-  licence.append(
-    el("span", "mono", "Licence"),
-    document.createTextNode(" Text "),
-    link("CC BY-SA 4.0", meta.source.licenceUrl),
-    document.createTextNode(
-      ". Quotations and references are the LSJ’s own. This page keeps the LSJ text whole and links each entry to Perseus, whose copy links every reference.",
-    ),
-  );
+  for (const lexicon of lexica()) {
+    const line = el("p");
+    line.append(
+      el("span", "mono", lexicon.short),
+      document.createTextNode(` ${lexicon.title}. ${lexicon.entries.toLocaleString("en")} entries. `),
+      link(lexicon.licence, lexicon.licenceUrl),
+      document.createTextNode(`. Text via `),
+      link("Perseus", lexicon.text),
+      lexicon.unicode ? document.createTextNode("; Unicode text from ") : document.createTextNode("."),
+    );
+    if (lexicon.unicode) line.append(link("Giuseppe Celano’s conversion", lexicon.unicode), document.createTextNode("."));
+    colophon.append(line);
+  }
   const built = el("p", "built");
   built.append(
     el("span", "mono", "Rebuild"),
-    document.createTextNode(" node scripts/build-lexicon.mjs --source=<the Perseus XML>"),
+    document.createTextNode(" node scripts/build-lexicon.mjs --source=<LSJ XML> --ml=<Middle Liddell XML>"),
   );
-  colophon.append(line, licence, built);
+  colophon.append(built);
 }
 
 function renderLetters(current) {
@@ -129,6 +147,23 @@ function renderLetters(current) {
   }
 }
 
+function sourceSwitch(active, availability, word) {
+  if (availability.length < 2) return null;
+  const nav = el("nav", "sources");
+  nav.setAttribute("aria-label", "Lexica");
+  nav.append(el("span", "mono", "Source"));
+  for (const { lexicon, has } of availability) {
+    const button = el("button", null, lexicon.short);
+    button.type = "button";
+    button.setAttribute("aria-pressed", String(lexicon.id === active.id));
+    button.disabled = !has;
+    button.title = has ? lexicon.title : `${lexicon.short} has no entry for this word`;
+    button.addEventListener("click", () => openWord(word, { src: lexicon.id }));
+    nav.append(button);
+  }
+  return nav;
+}
+
 function senseList(entry) {
   const list = el("ol", "senses");
   for (const sense of entry.s || []) {
@@ -141,9 +176,12 @@ function senseList(entry) {
   return list;
 }
 
-function sourceAside(entry) {
+/* The panel a scholar wants beside the meaning: how to cite this entry, the
+ * same entry at Perseus (whose copy links every reference), and the sites
+ * that hold the other classical lexica. */
+function sourceAside(entry, lexicon) {
   const aside = el("aside", "aside");
-  aside.append(el("h3", "mono", "Source & citation"));
+  aside.append(el("h3", "mono", "Source & further lookup"));
   const dl = el("dl");
 
   const row = (term, ...values) => {
@@ -156,17 +194,32 @@ function sourceAside(entry) {
     dl.append(dd);
   };
 
-  row("Cite this", el("span", null, bibliographicCitation(entry)));
-  row("Full entry", link("Perseus, with citations linked", perseusUrl(entry.id)));
-  row("Other lexica", link("Logeion", logeionUrl(entry.l)), link("lsj.gr", lsjGrUrl(entry.l)));
-  row("Licence", link("CC BY-SA 4.0", meta?.source.licenceUrl ?? "https://creativecommons.org/licenses/by-sa/4.0/"));
+  const perseus = lexicon.id === "lsj" ? perseusUrl(entry.id) : perseusMiddleLiddellUrl(entry.l);
+  row("Cite this", el("span", null, bibliographicCitation(entry, lexicon)));
+  row("This entry", link(`Perseus ${lexicon.short}`, perseus));
+  row(
+    "Elsewhere",
+    link("Logeion", logeionUrl(entry.l)),
+    link("lsj.gr", lsjGrUrl(entry.l)),
+    link("Scaife corpus search", scaifeSearchUrl(entry.l)),
+  );
+  row("Another form", link("Perseus word study", perseusMorphUrl(entry.l)));
+  row("Licence", link(lexicon.licence, lexicon.licenceUrl));
   aside.append(dl);
+
+  aside.append(
+    el(
+      "p",
+      "hint",
+      "Logeion carries the LSJ, Middle Liddell, Autenrieth (Homer), Abbott-Smith (New Testament) and Bailly in one place; lsj.gr adds Bailly and the English LSJ. Perseus’s word study tool parses an inflected form to its lemma.",
+    ),
+  );
   return aside;
 }
 
 function readingGuide() {
   const details = el("details", "reading");
-  details.append(el("summary", null, "How to read an LSJ entry"));
+  details.append(el("summary", null, "How to read an entry"));
   const body = el("div");
   body.append(
     el("p", null, "The lexicon divides each headword into senses. Roman numerals (I, II) are the main divisions, then arabic numerals (1, 2), then letters (a, b) for the finer ones. Indentation follows that order."),
@@ -184,8 +237,12 @@ function readingGuide() {
   return details;
 }
 
-function renderEntry(entries) {
+function renderEntry(entries, lexicon, availability) {
   main.replaceChildren();
+  const word = entries[0].l;
+  const nav = sourceSwitch(lexicon, availability, word);
+  if (nav) main.append(nav);
+
   entries.forEach((entry, index) => {
     const article = el("article", "entry");
     const head = el("header", "entry-head");
@@ -213,23 +270,25 @@ function renderEntry(entries) {
       etym.append(el("h3", "mono", "Etymology"), el("p", null, entry.e));
       article.append(etym);
     }
-    article.append(sourceAside(entry));
+    article.append(sourceAside(entry, lexicon));
     article.append(readingGuide());
     main.append(article);
-    if (index === 0) document.title = `${entry.l} — LSJ`;
   });
+  document.title = `${word} — ${lexicon.short}`;
 }
 
-function renderMissing(word, near) {
+function renderMissing(word, near, lexicon) {
   main.replaceChildren();
   const block = el("section", "missing");
   block.append(el("p", "mono", "Not in the lexicon"));
-  block.append(el("h2", null, "No LSJ headword matches this word."));
+  block.append(el("h2", null, `No ${lexicon.short} headword matches this word.`));
   const note = el("p");
   note.append(
-    document.createTextNode(`“${word}” may be an inflected form: the LSJ lists headwords, not every case or tense. `),
+    document.createTextNode(`“${word}” may be an inflected form: the lexicon lists headwords, not every case or tense. `),
+    link("Perseus’s word study tool", perseusMorphUrl(word)),
+    document.createTextNode(" parses it, and "),
     link("Logeion", logeionUrl(word)),
-    document.createTextNode(" parses inflected forms and reads the same lexica."),
+    document.createTextNode(" reads the same lexica."),
   );
   block.append(note);
   if (near.length) {
@@ -238,8 +297,11 @@ function renderMissing(word, near) {
     for (const entry of near) list.append(el("li", null, entry.l));
     block.append(list);
   }
+  const elsewhere = el("p");
+  elsewhere.append(link("lsj.gr", lsjGrUrl(word)), document.createTextNode(" · "), link("Scaife corpus search", scaifeSearchUrl(word)));
+  block.append(elsewhere);
   main.append(block);
-  document.title = `${word} — not in the LSJ`;
+  document.title = `${word} — not in the ${lexicon.short}`;
 }
 
 function renderBrowse(letter, entries) {
@@ -269,10 +331,10 @@ function renderBrowse(letter, entries) {
 function renderIntro() {
   main.replaceChildren();
   const block = el("section", "intro");
-  block.append(el("h2", null, "A lexicon of ancient Greek, read in the browser."));
+  block.append(el("h2", null, "Ancient Greek, read in the lexica scholars use."));
   block.append(
     el("p", null, "Select a word on any page and run the Ancient Greek lookup bookmarklet, or type a headword above — in Greek letters or in transliteration."),
-    el("p", null, "Each entry is the Liddell–Scott–Jones text with its own senses, quotations and references. Every entry links to Perseus for the citations, and to Logeion and lsj.gr for the other classical lexica."),
+    el("p", null, "The lexicon’s full text is here: the Liddell–Scott–Jones for depth, and the Middle Liddell for the shorter account a reader usually wants first. Each entry keeps its own senses, quotations and references, and links out to Perseus, Logeion, lsj.gr and Scaife."),
   );
   const note = el("p", "note");
   note.append(
@@ -280,43 +342,67 @@ function renderIntro() {
   );
   block.append(note);
   main.append(block);
-  document.title = "LSJ · A Greek–English Lexicon";
+  document.title = "Greek lexica · LSJ and Middle Liddell";
 }
 
 /* Routing ----------------------------------------------------------------- */
 
-function updateUrl(word) {
+function updateUrl(word, lexicon) {
   const params = new URLSearchParams();
   if (word) params.set("word", word);
+  if (lexicon && lexicon.id !== lexica()[0]?.id) params.set("src", lexicon.id);
   if (embedded) params.set("embed", "1");
   const next = `${location.pathname}${params.toString() ? `?${params}` : ""}`;
   history.replaceState(null, "", next);
 }
 
-async function openWord(word) {
+const lexiconById = (id) => lexica().find((lexicon) => lexicon.id === id) ?? lexica()[0];
+
+async function openWord(word, options = {}) {
   const clean = cleanWord(word);
   if (!clean) {
     renderIntro();
     return;
   }
+  const all = lexica();
+  if (!all.length) {
+    renderError(clean, new Error("the lexicon metadata did not load"));
+    return;
+  }
+
+  let active = lexiconById(options.src);
   say("Looking up…");
   main.replaceChildren(el("p", "intro", `Looking up “${clean}”…`));
   try {
-    const entries = await chunkFor(clean);
-    const match = matchEntries(entries, clean);
+    let match = matchEntries(await chunkFor(active, clean), clean);
+    // A word can be in one lexicon and not the other; answer with the one that
+    // has it rather than sending the reader to a miss.
+    if (!match.entries.length) {
+      for (const other of all.filter((lexicon) => lexicon.id !== active.id)) {
+        const alt = matchEntries(await chunkFor(other, clean), clean);
+        if (alt.entries.length) {
+          active = other;
+          match = alt;
+          break;
+        }
+      }
+    }
+
     if (match.entries.length) {
-      renderEntry(match.entries);
-      updateUrl(match.entries[0].l);
-      renderLetters(fold(match.entries[0].l)[0]);
-      notifyParent(match.entries[0].l);
+      const headword = match.entries[0].l;
+      const availability = await sourcesFor(headword);
+      renderEntry(match.entries, active, availability);
+      updateUrl(headword, active);
+      renderLetters(fold(headword)[0]);
+      notifyParent(headword, active.id);
     } else {
-      renderMissing(clean, suggestHeadwords(entries, clean));
-      updateUrl(clean);
-      notifyParent(clean);
+      renderMissing(clean, suggestHeadwords(await chunkFor(active, clean), clean), active);
+      updateUrl(clean, active);
+      notifyParent(clean, active.id);
     }
   } catch (error) {
     renderError(clean, error);
-    notifyParent(clean);
+    notifyParent(clean, active?.id ?? "");
   } finally {
     say("");
   }
@@ -335,7 +421,7 @@ function renderError(word, error) {
 async function browse(letter) {
   say("Loading…");
   try {
-    const entries = await indexFor(letter);
+    const entries = await indexFor(lexica()[0], letter);
     renderBrowse(letter, entries);
     renderLetters(letter);
     updateUrl("");
@@ -359,7 +445,7 @@ const closeSuggestions = () => {
   selected = -1;
 };
 
-const showSuggestions = (matches, query) => {
+const showSuggestions = (matches) => {
   suggestions.replaceChildren();
   const shown = matches.slice(0, 12);
   shown.forEach(([lemma, hom]) => {
@@ -390,14 +476,14 @@ async function search() {
   const token = ++searchToken;
   const letter = letterOf(query);
   try {
-    const entries = await indexFor(letter);
+    const entries = await indexFor(lexica()[0], letter);
     if (token !== searchToken) return;
     const key = fold(query);
     const latin = query.toLowerCase();
     const matches = entries
       .filter(([lemma]) => fold(lemma).startsWith(key) || lemma.toLowerCase().startsWith(latin) || translit(lemma).startsWith(latin))
       .sort((a, b) => a[0].localeCompare(b[0], "el"));
-    showSuggestions(matches, query);
+    showSuggestions(matches);
   } catch {
     closeSuggestions();
   }
@@ -456,10 +542,11 @@ async function boot() {
   } catch {
     meta = null;
   }
+  const params = new URLSearchParams(location.search);
   const target = parseTarget(location.search, location.hash);
   if (target) {
     input.value = target;
-    await openWord(target);
+    await openWord(target, { src: params.get("src") ?? "" });
   } else {
     renderIntro();
     notifyParent("");

@@ -1,67 +1,67 @@
 #!/usr/bin/env node
 /**
- * Builds the LSJ data the lexicon page reads.
+ * Builds the lexicon data the page reads.
  *
- * Input is the Perseus LSJ as Unicode XML, one file per alphabetic division:
- * https://github.com/gcelano/LSJ_GreekUnicode (the Perseus text, converted from
- * Beta Code by Giuseppe Celano; Perseus publishes it under CC BY-SA).
+ *   node scripts/build-lexicon.mjs --source=/path/to/lsj-xml [--ml=/path/to/ml.xml]
  *
- *   node scripts/build-lexicon.mjs --source=/path/to/lsj-xml
+ * --source is a directory of the Perseus LSJ as Unicode XML, one file per
+ * alphabetic division (https://github.com/gcelano/LSJ_GreekUnicode). --ml is
+ * Perseus's Middle Liddell XML, which is Beta Code and is converted here.
  *
  * It writes, under lexicon/data/:
- *   index/<letter>.json every headword under one letter, for search and the
- *                       browse list; a page only reads the letter it is on
- *   e/<prefix>.json     full entries whose headword starts with that
- *                       transliterated two-letter prefix
- *   meta.json           counts, source and licence, for the page's colophon
+ *   index/<letter>.json     LSJ headwords under one letter
+ *   e/<prefix>.json         LSJ entries whose headword starts with that prefix
+ *   ml/index/<letter>.json  the same for Middle Liddell
+ *   ml/e/<prefix>.json
+ *   meta.json               counts, lexica, source and licence for the page
  *
- * Each sense keeps the LSJ text as it reads, quotations and references in
- * place: taking the quotations out leaves punctuation hanging ("account of
- * money handled,;") and the citation is the evidence for the sense. The page
- * links every entry to Perseus, whose copy hyperlinks each reference, and
- * explains how to read the abbreviated ones.
+ * Both lexica keep every sense with its number, depth, quotations and
+ * references. Taking the quotations out was tried and rejected: the LSJ's
+ * punctuation hangs on them and the quotation is the evidence for the sense.
+ * Each entry links to Perseus, whose copy hyperlinks every reference.
  */
 import { readdir, readFile, mkdir, writeFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { betaToUnicode, FILE_LETTER, fold, prefixOf } from "../lexicon/lib.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const outDir = path.join(root, "lexicon", "data");
-const sourceArg = process.argv.find((arg) => arg.startsWith("--source="))?.slice("--source=".length);
-if (!sourceArg) {
-  console.error("usage: node scripts/build-lexicon.mjs --source=/path/to/lsj-xml");
+const arg = (name) => process.argv.find((item) => item.startsWith(`--${name}=`))?.slice(name.length + 3);
+
+const sourceDir = arg("source");
+const mlFile = arg("ml");
+if (!sourceDir) {
+  console.error("usage: node scripts/build-lexicon.mjs --source=/path/to/lsj-xml [--ml=/path/to/ml.xml]");
   process.exit(1);
 }
-const sourceDir = path.resolve(sourceArg);
 
-/* One letter each, so a transliterated filename is unique and URL-safe. The
- * digraphs a reader would expect (th, ch, ps) are not used here: this is a
- * filename, and the page does the reader-facing transliteration. */
-const LATIN = {
-  α: "a", β: "b", γ: "g", δ: "d", ε: "e", ζ: "z", η: "h", θ: "q", ι: "i",
-  κ: "k", λ: "l", μ: "m", ν: "n", ξ: "c", ο: "o", π: "p", ρ: "r", σ: "s",
-  τ: "t", υ: "u", φ: "f", χ: "x", ψ: "y", ω: "w",
-};
-
-/* Fold a headword to the form used for matching: lower case, no accents or
- * breathings, final sigma as sigma. A reader who types λογος must land on
- * λόγος, and one who types ΛΟΓΟΣ must too. */
-const fold = (value) =>
-  String(value ?? "")
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase()
-    .replace(/ς/g, "σ")
-    .normalize("NFC");
-
-/* One letter for a one-letter headword (the article, the alphabet entries),
- * two otherwise. A second character that is not Greek falls back to the first,
- * so every headword lands in a file the page can compute. */
-const prefixOf = (lemma) => {
-  const letters = [...fold(lemma)];
-  if (!letters.length || !LATIN[letters[0]]) return "other";
-  const second = letters[1];
-  return LATIN[letters[0]] + (second && LATIN[second] ? LATIN[second] : "");
+const LEXICA = {
+  lsj: {
+    id: "lsj",
+    name: "Liddell–Scott–Jones",
+    short: "LSJ",
+    title: "A Greek–English Lexicon, 9th edition (1940), with the 1968 supplement",
+    citation:
+      "Liddell, Scott & Jones, A Greek–English Lexicon, 9th ed. with the 1968 supplement (Oxford: Clarendon, 1940)",
+    path: "",
+    licence: "CC BY-SA 4.0",
+    licenceUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    text: "https://github.com/PerseusDL/lexica",
+    unicode: "https://github.com/gcelano/LSJ_GreekUnicode",
+  },
+  ml: {
+    id: "ml",
+    name: "Middle Liddell",
+    short: "Middle Liddell",
+    title: "An Intermediate Greek–English Lexicon (1889)",
+    citation: "Liddell & Scott, An Intermediate Greek–English Lexicon (Oxford: Clarendon, 1889)",
+    path: "ml",
+    licence: "CC BY-SA 3.0 US",
+    licenceUrl: "https://creativecommons.org/licenses/by-sa/3.0/us/",
+    text: "https://github.com/blinskey/middle-liddell",
+    unicode: "",
+  },
 };
 
 /* Parsing -----------------------------------------------------------------
@@ -106,6 +106,21 @@ function parse(xml) {
   return top;
 }
 
+/* Middle Liddell is Beta Code. Only the Greek it marks is converted: its Latin
+ * glosses (oratio, ratio) would turn into nonsense if the whole string went
+ * through the table. */
+function betaTree(node, inGreek = false) {
+  // An explicit lang wins: a Latin word inside a Greek phrase stays Latin.
+  const greek = node.attrs?.lang ? node.attrs.lang === "greek" : inGreek;
+  if (node.attrs?.key) node.attrs.key = betaToUnicode(node.attrs.key);
+  node.parts = node.parts.map((part) => {
+    if (typeof part === "string") return greek ? betaToUnicode(part) : part;
+    betaTree(part, greek);
+    return part;
+  });
+  return node;
+}
+
 const tidy = (text) =>
   text
     .replace(/\s+/g, " ")
@@ -121,7 +136,7 @@ function textOf(node, skip) {
   const walk = (current) => {
     for (const part of current.parts) {
       if (typeof part === "string") pieces.push(part);
-      else if (!skip.has(part.name) && part.name !== "entryFree") {
+      else if (!skip.has(part.name) && part.name !== "entryFree" && part.name !== "entry") {
         pieces.push(" ");
         walk(part);
         pieces.push(" ");
@@ -132,13 +147,13 @@ function textOf(node, skip) {
   return tidy(pieces.join(""));
 }
 
-function nodesNamed(node, name, stopAt = "sense") {
+function nodesNamed(node, name) {
   const found = [];
   const walk = (current) => {
     for (const part of current.parts) {
-      if (typeof part === "string") continue;
+      if (typeof part === "string" || part.name === "sense") continue;
       if (part.name === name) found.push(part);
-      else if (part.name !== stopAt) walk(part);
+      else walk(part);
     }
   };
   walk(node);
@@ -147,128 +162,191 @@ function nodesNamed(node, name, stopAt = "sense") {
 
 const NESTED_SENSES = new Set(["sense"]);
 
-function readSenses(node, level, out) {
+function readSenses(node, level, out, useLevel) {
   for (const part of node.parts) {
     if (typeof part === "string" || part.name !== "sense") continue;
     const text = textOf(part, NESTED_SENSES);
     const number = part.attrs.n ?? "";
-    if (text) out.push({ lv: level, n: number, t: text });
-    readSenses(part, level + 1, out);
+    const depth = useLevel && part.attrs.level != null ? Number(part.attrs.level) + 1 : level;
+    if (text) out.push({ lv: depth, n: number, t: text });
+    readSenses(part, level + 1, out, useLevel);
   }
 }
 
-function readEntry(node) {
+function readEntry(node, { useLevel }) {
   const key = node.attrs.key ?? "";
   const numbered = key.match(/^(.*?)(\d+)$/);
   const lemma = numbered && numbered[1] ? numbered[1] : key;
   const hom = numbered && numbered[1] ? Number(numbered[2]) : 1;
-  const direct = (name) => node.parts.filter((part) => typeof part !== "string" && part.name === name);
 
   const entry = { l: lemma, h: hom, id: node.attrs.id ?? "" };
-  // Only alternate spellings that differ from the headword; the rest is noise.
   const folded = fold(lemma);
-  const orth = direct("orth")
+  const orth = nodesNamed(node, "orth")
     .map((item) => textOf(item, new Set()).replace(/[,\s]+$/, ""))
     .filter((spelling) => spelling && fold(spelling) !== folded);
   if (orth.length) entry.o = orth;
-  const gen = direct("gen")[0];
+
+  const gen = node.parts.find((part) => typeof part !== "string" && part.name === "gen");
   if (gen) entry.g = textOf(gen, new Set());
-  const pos = direct("itype")
+  const pos = node.parts
+    .filter((part) => typeof part !== "string" && part.name === "itype")
     .filter((item) => item.attrs.lang !== "greek")
     .map((item) => textOf(item, new Set()))
     .filter(Boolean);
   if (pos.length) entry.p = pos.join(" ");
-  const dial = direct("dial").map((item) => textOf(item, new Set())).filter(Boolean);
+  const dial = node.parts
+    .filter((part) => typeof part !== "string" && part.name === "dial")
+    .map((item) => textOf(item, new Set()))
+    .filter(Boolean);
   if (dial.length) entry.d = dial.join(" ");
-  const etym = direct("etym")[0];
+  const etym = node.parts.find((part) => typeof part !== "string" && part.name === "etym");
   if (etym) entry.e = textOf(etym, new Set());
-  const head = textOf(node, new Set(["sense", "entryFree"]));
+  // Middle Liddell prints the headword and its article in an "alt" note; the
+  // rest of the entry outside the senses is the form and the etymology cross-
+  // reference, which would read as "λόγος λόγος, ὁ, λέγω3".
+  const note = node.parts.find((part) => typeof part !== "string" && part.name === "note" && part.attrs.type === "alt");
+  const head = note ? textOf(note, new Set()).replace(/[,\s]+$/, "") : textOf(node, new Set(["sense", "entry", "entryFree"]));
   if (head) entry.t = head;
   const senses = [];
-  readSenses(node, 1, senses);
+  readSenses(node, 1, senses, useLevel);
   if (senses.length) entry.s = senses;
   return entry;
 }
 
 /* Build ------------------------------------------------------------------- */
-const files = (await readdir(sourceDir)).filter((name) => /^grc\.lsj\.perseus-eng\d+\.xml$/.test(name)).sort();
-if (!files.length) {
-  console.error(`no grc.lsj.perseus-eng*.xml files in ${sourceDir}`);
-  process.exit(1);
-}
 
-const chunks = new Map();
-const indexByLetter = new Map();
-let entries = 0;
-let unparsed = 0;
-
-for (const file of files) {
-  const xml = await readFile(path.join(sourceDir, file), "utf8");
-  const start = xml.indexOf("<entryFree");
-  const end = xml.lastIndexOf("</entryFree>");
-  if (start < 0 || end < 0) {
-    console.error(`${file}: no entries`);
-    continue;
-  }
-  const body = parse(xml.slice(start, end + "</entryFree>".length));
+function collectEntries(xml, entryName, useLevel) {
+  const start = xml.indexOf(`<${entryName}`);
+  const end = xml.lastIndexOf(`</${entryName}>`);
+  if (start < 0 || end < 0) return [];
+  const body = parse(xml.slice(start, end + entryName.length + 3));
+  const found = [];
   const walk = (node) => {
     for (const part of node.parts) {
       if (typeof part === "string") continue;
-      if (part.name === "entryFree") {
-        const entry = readEntry(part);
-        if (!entry.l) {
-          unparsed += 1;
-          continue;
-        }
-        const prefix = prefixOf(entry.l);
-        if (!chunks.has(prefix)) chunks.set(prefix, []);
-        chunks.get(prefix).push(entry);
-        const letter = fold(entry.l)[0] || "";
-        if (LATIN[letter]) {
-          if (!indexByLetter.has(letter)) indexByLetter.set(letter, []);
-          indexByLetter.get(letter).push([entry.l, entry.h, entry.id, entry.g || ""]);
-        }
-        entries += 1;
+      if (part.name === entryName) {
+        if (part.attrs.key) found.push(readEntry(part, { useLevel }));
       }
       walk(part);
     }
   };
   walk(body);
-  console.log(`${file}: ${entries} entries so far`);
+  return found;
 }
 
-await rm(outDir, { recursive: true, force: true });
-await mkdir(path.join(outDir, "e"), { recursive: true });
+async function writeDataset(dataset, entries) {
+  const base = path.join(outDir, dataset.path);
+  await rm(path.join(base, "e"), { recursive: true, force: true });
+  await rm(path.join(base, "index"), { recursive: true, force: true });
+  await mkdir(path.join(base, "e"), { recursive: true });
+  await mkdir(path.join(base, "index"), { recursive: true });
 
-let bytes = 0;
-for (const [prefix, list] of [...chunks].sort()) {
-  list.sort((a, b) => a.l.localeCompare(b.l, "el") || a.h - b.h);
-  const json = JSON.stringify(list);
-  bytes += Buffer.byteLength(json);
-  await writeFile(path.join(outDir, "e", `${prefix}.json`), json);
+  const chunks = new Map();
+  const byLetter = new Map();
+  for (const entry of entries) {
+    const prefix = prefixOf(entry.l);
+    if (!chunks.has(prefix)) chunks.set(prefix, []);
+    chunks.get(prefix).push(entry);
+    const letter = fold(entry.l)[0] ?? "";
+    if (FILE_LETTER[letter]) {
+      if (!byLetter.has(letter)) byLetter.set(letter, []);
+      byLetter.get(letter).push([entry.l, entry.h, entry.id, entry.g ?? ""]);
+    }
+  }
+
+  let bytes = 0;
+  for (const [prefix, list] of [...chunks].sort()) {
+    list.sort((a, b) => a.l.localeCompare(b.l, "el") || a.h - b.h);
+    const json = JSON.stringify(list);
+    bytes += Buffer.byteLength(json);
+    await writeFile(path.join(base, "e", `${prefix}.json`), json);
+  }
+
+  const letters = [...byLetter.keys()].sort((a, b) => a.localeCompare(b, "el"));
+  const counts = {};
+  let indexBytes = 0;
+  for (const letter of letters) {
+    const list = byLetter.get(letter).sort((a, b) => a[0].localeCompare(b[0], "el") || a[1] - b[1]);
+    const json = JSON.stringify(list);
+    indexBytes += Buffer.byteLength(json);
+    counts[letter] = list.length;
+    await writeFile(path.join(base, "index", `${FILE_LETTER[letter]}.json`), json);
+  }
+
+  return {
+    chunkCount: chunks.size,
+    entryBytes: bytes,
+    indexBytes,
+    letters,
+    counts,
+    headwords: letters.reduce((sum, letter) => sum + counts[letter], 0),
+  };
 }
 
-const letters = [...indexByLetter.keys()].sort((a, b) => a.localeCompare(b, "el"));
-await mkdir(path.join(outDir, "index"), { recursive: true });
-let indexBytes = 0;
-const counts = {};
-for (const letter of letters) {
-  const list = indexByLetter.get(letter).sort((a, b) => a[0].localeCompare(b[0], "el") || a[1] - b[1]);
-  const json = JSON.stringify(list);
-  indexBytes += Buffer.byteLength(json);
-  counts[letter] = list.length;
-  await writeFile(path.join(outDir, "index", `${LATIN[letter]}.json`), json);
+const files = (await readdir(sourceDir))
+  .filter((name) => /^grc\.lsj\.perseus-eng\d+\.xml$/.test(name))
+  .sort();
+if (!files.length) {
+  console.error(`no grc.lsj.perseus-eng*.xml files in ${sourceDir}`);
+  process.exit(1);
 }
 
-const headwords = letters.reduce((sum, letter) => sum + counts[letter], 0);
+const lsjEntries = [];
+for (const file of files) {
+  const xml = await readFile(path.join(sourceDir, file), "utf8");
+  lsjEntries.push(...collectEntries(xml, "entryFree", false));
+  console.log(`${file}: ${lsjEntries.length} LSJ entries so far`);
+}
+
+const lsj = await writeDataset(LEXICA.lsj, lsjEntries);
+console.log(`LSJ: ${lsjEntries.length} entries, ${lsj.chunkCount} files, ${(lsj.entryBytes / 1048576).toFixed(1)} MB`);
+
+const lexica = [
+  {
+    ...LEXICA.lsj,
+    entries: lsjEntries.length,
+    headwords: lsj.headwords,
+    letters: lsj.letters,
+    counts: lsj.counts,
+    prefixes: lsj.chunkCount,
+  },
+];
+
+if (mlFile) {
+  const xml = await readFile(path.resolve(mlFile), "utf8");
+  const tree = parse(xml.slice(xml.indexOf("<TEI.2"), xml.lastIndexOf("</TEI.2>") + 8));
+  betaTree(tree);
+  const mlEntries = [];
+  const walk = (node) => {
+    for (const part of node.parts) {
+      if (typeof part === "string") continue;
+      if (part.name === "entry" && part.attrs.key) mlEntries.push(readEntry(part, { useLevel: true }));
+      walk(part);
+    }
+  };
+  walk(tree);
+  const ml = await writeDataset(LEXICA.ml, mlEntries);
+  lexica.push({
+    ...LEXICA.ml,
+    entries: mlEntries.length,
+    headwords: ml.headwords,
+    letters: ml.letters,
+    counts: ml.counts,
+    prefixes: ml.chunkCount,
+  });
+  console.log(`Middle Liddell: ${mlEntries.length} entries, ${ml.chunkCount} files, ${(ml.entryBytes / 1048576).toFixed(1)} MB`);
+} else {
+  console.log("no --ml given: Middle Liddell was left as it is");
+}
 
 const meta = {
   built: new Date().toISOString().slice(0, 10),
-  entries,
-  headwords,
-  counts,
-  letters,
-  prefixes: chunks.size,
+  entries: lsjEntries.length,
+  headwords: lsj.headwords,
+  counts: lsj.counts,
+  letters: lsj.letters,
+  prefixes: lsj.chunkCount,
+  lexica,
   source: {
     name: "Liddell–Scott–Jones, A Greek-English Lexicon, 9th ed. (1940), with the 1968 supplement",
     publisher: "Clarendon Press, Oxford",
@@ -278,13 +356,9 @@ const meta = {
     licence: "CC BY-SA 4.0",
     licenceUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
   },
-  format: "Entries omit the Greek quotations; every sense keeps its LSJ text and its references. The Perseus entry link opens the entry with the quotations.",
+  format:
+    "Each entry keeps its senses, quotations and references; the page links the entry to Perseus, whose copy hyperlinks every reference.",
 };
 
 await writeFile(path.join(outDir, "meta.json"), `${JSON.stringify(meta, null, 2)}\n`);
-
-console.log(
-  `wrote ${chunks.size} entry files (${(bytes / 1048576).toFixed(1)} MB), ` +
-    `${letters.length} index files (${(indexBytes / 1048576).toFixed(1)} MB), ` +
-    `${entries} entries${unparsed ? `, ${unparsed} unreadable` : ""}`,
-);
+console.log(`wrote meta.json with ${lexica.length} lexica`);

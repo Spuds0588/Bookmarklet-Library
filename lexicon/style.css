@@ -168,6 +168,36 @@ main { padding: 24px clamp(16px, 4vw, 44px) 48px; max-width: 1180px; margin: 0 a
 .intro p { margin: 0 0 10px; color: var(--muted); }
 .intro .note { color: var(--ink); }
 
+.sources {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 18px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--hair);
+}
+
+.sources .mono { margin-right: 4px; color: var(--muted); }
+
+.sources button {
+  padding: 6px 9px;
+  border: 1px solid var(--hair);
+  background: transparent;
+  color: var(--ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.sources button:hover:not(:disabled) { border-color: var(--rule); }
+.sources button[aria-pressed="true"] { border-color: var(--rule); background: var(--ink); color: var(--paper); }
+.sources button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.hint { margin: 12px 0 0; max-width: 72ch; color: var(--muted); font-size: 13px; }
+
 .entry { max-width: 70ch; }
 
 .entry-head { padding-bottom: 14px; border-bottom: 1px solid var(--rule); }
