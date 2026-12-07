@@ -1,7 +1,7 @@
 {
   "width": 1200,
   "height": 750,
-  "generated": "2026-12-06",
+  "generated": "2026-12-07",
   "tools": {
     "record-audio": {
       "file": "screenshots/record-audio.png",
@@ -51,6 +51,11 @@
     "mailto-gmail": {
       "changed": false,
       "reason": "external"
+    },
+    "greek-word-lookup": {
+      "file": "screenshots/greek-word-lookup.png",
+      "changed": true,
+      "steps": 1
     },
     "table-to-csv": {
       "file": "screenshots/table-to-csv.png",

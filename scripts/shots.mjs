@@ -46,6 +46,9 @@ const DEMO_URL = "http://127.0.0.1:4321/?utm_source=demo&utm_campaign=field-guid
  */
 const STEPS = {
   "draw-on-page": [{ drag: [230, 300, 780, 545] }, { wait: 400 }],
+  // The dictionary answers over the network after the panel opens, so hold the
+  // capture until the entry is on screen rather than photographing the lookup.
+  "greek-word-lookup": [{ wait: 2600 }],
   "blur-picker": [{ click: ".ad-slot" }, { wait: 400 }],
 
   "advanced-find": [{ type: "demo", into: "#searchInput" }, { wait: 400 }],
@@ -484,6 +487,20 @@ const AFTER = {
 /* Live media before the tool runs, so a floating player shows a picture rather
  * than a poster: the point is to hand it something already playing. */
 const PREP = {
+  // The lookup reads the selection when it runs, so select the fixture's Greek
+  // word first: the capture then shows an entry, not the empty prompt.
+  "greek-word-lookup": [
+    `(() => {
+      const node = document.getElementById("greek-sample");
+      if (!node) return false;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      return selection.toString();
+    })()`,
+  ],
   // The hosted page is deployed with the site. Local captures point the loader
   // at the fixture server so screenshots do not depend on the live site.
   doom: ['globalThis.__BL_DOOM_BASE__ = "http://127.0.0.1:4321/doom/"'],

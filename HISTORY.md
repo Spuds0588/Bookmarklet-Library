@@ -2,6 +2,12 @@
 
 What has been done, in order. Newest entries first.
 
+## A lexicon for the selected word
+
+- **🏛️ Ancient Greek lookup** (`text`) takes the selected word and shows its Ancient Greek meanings from Wiktionary. The service question had one clear answer: of the classical lexicons, only Wiktionary's API answers a browser's cross-origin request (`Access-Control-Allow-Origin: *`); Logeion and Perseus serve pages without a CORS header and lsj.gr is behind Cloudflare, so those three are links on the panel instead of sources. The whole LSJ dataset is not an option either — the machine-readable copies are 22 MB and up.
+- **The fallback is a chain and it says which rung answered.** The word's own entry first; then the same word searched without accents and with final sigma folded, reading the first candidate that has an Ancient Greek section; then a panel that names the miss and hands over Logeion, the Wiktionary page and lsj.gr, with a retry when the request itself failed. Only the `== Ancient Greek ==` section is ever shown: λέγει and καλημέρα have modern Greek entries too, and those are different words. Definitions are separated from the headword line, and declension tables, inflection lists and derived terms are skipped rather than printed as meaning.
+- **Driven in Chrome against the live API.** λόγος, selected in the demo page's own sentence, returned the full entry — seven definitions and the Proto-Hellenic etymology; the accentless `φερειν` went through the search rung and was labelled "Found a lemma"; καλημέρα, which has only a modern entry, was refused with the three lexicon links instead of a modern meaning; a typed ἀρετή returned its definitions; the close button and a backdrop click both removed the panel. 7 tests cover the selection cleaning, the Ancient Greek split, the skip list, a form-of entry and the request URLs.
+
 ## The room key was too broad
 
 - **🔒 URL-Anchored Secret Chat keyed a room on the origin and the path only.** `?id=1` and `?id=2` are two different records on one address, so a chat about one could appear in the other's room. The key now includes the query, sorted, so `?a=1&b=2` and `?b=2&a=1` are one room; the fragment stays out because two readers at different sections of one document still want the same room. Driven on example.com, en.wikipedia.org and a local page: the same page twice is one room, a different site is another, two `?id=` values are two, and parameter order changes nothing.
