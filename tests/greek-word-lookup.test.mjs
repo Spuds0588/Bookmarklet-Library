@@ -32,6 +32,22 @@ test("the page is asked for the word, in embed mode", () => {
   assert.equal(browse.searchParams.get("embed"), "1");
 });
 
+test("a whole sentence travels as a phrase, not as its first word", () => {
+  const sentence = "ἄνδρες Ἀθηναῖοι, ταῦτα ἐβουλεύσαντο.";
+  assert.equal(greek.cleanPhrase("  ἄνδρες  Ἀθηναῖοι,  "), "ἄνδρες Ἀθηναῖοι,");
+  assert.equal(greek.isPhrase(sentence), true);
+  assert.equal(greek.isPhrase("λόγος"), false);
+
+  const url = new URL(greek.lexiconUrl("https://example.test/lexicon/", sentence));
+  assert.equal(url.searchParams.get("phrase"), sentence, "every word is kept");
+  assert.equal(url.searchParams.get("word"), null);
+  assert.equal(url.searchParams.get("embed"), "1");
+
+  const single = new URL(greek.lexiconUrl("https://example.test/lexicon/", "λόγος"));
+  assert.equal(single.searchParams.get("word"), "λόγος");
+  assert.equal(single.searchParams.get("phrase"), null);
+});
+
 test("a ready message counts only from our frame and our origin", () => {
   const frame = { contentWindow: {} };
   const ready = { source: frame.contentWindow, origin: "https://example.test", data: { type: "bl-lexicon-ready", word: "λόγος" } };

@@ -6,22 +6,29 @@ import { fileURLToPath } from "node:url";
 import {
   betaToUnicode,
   bibliographicCitation,
+  cleanPhrase,
   cleanWord,
   FILE_LETTER,
   fold,
+  guessHeadwords,
   isEmbedded,
+  isPhrase,
   letterOf,
+  MAX_TOKENS,
   logeionUrl,
   lsjGrUrl,
   matchEntries,
   matchIndex,
+  parsePhrase,
   parseTarget,
   perseusMiddleLiddellUrl,
   perseusMorphUrl,
   perseusUrl,
+  phraseWords,
   prefixOf,
   scaifeSearchUrl,
   suggestHeadwords,
+  tokenWord,
   translit,
   unicodeToBeta,
 } from "../lexicon/lib.js";
@@ -75,6 +82,56 @@ test("routing reads the word from the query or the hash", () => {
   assert.equal(parseTarget("", ""), "");
   assert.equal(isEmbedded("?embed=1"), true);
   assert.equal(isEmbedded("?word=λόγος"), false);
+});
+
+test("a sentence keeps its words in order, and its punctuation out of the lookup", () => {
+  const phrase = cleanPhrase("  ἄνδρες   Ἀθηναῖοι, ταῦτα\nἐβουλεύσαντο.  ");
+  assert.equal(phrase, "ἄνδρες Ἀθηναῖοι, ταῦτα ἐβουλεύσαντο.");
+  assert.deepEqual(phraseWords(phrase), ["ἄνδρες", "Ἀθηναῖοι,", "ταῦτα", "ἐβουλεύσαντο."]);
+  assert.equal(tokenWord("Ἀθηναῖοι,"), "Ἀθηναῖοι", "the row keeps the comma, the lookup does not");
+  assert.equal(tokenWord("ἐβουλεύσαντο."), "ἐβουλεύσαντο");
+  assert.equal(tokenWord("·"), "");
+  assert.equal(cleanPhrase("α".repeat(500)).length, 400);
+
+  assert.equal(isPhrase("λόγος"), false);
+  assert.equal(isPhrase("λόγος, ὁ"), true);
+  assert.equal(isPhrase(""), false);
+});
+
+test("routing reads a whole sentence, from the query or the hash", () => {
+  const sentence = "ἄνδρες Ἀθηναῖοι, ταῦτα ἐβουλεύσαντο";
+  assert.equal(parsePhrase(`?phrase=${encodeURIComponent(sentence)}&embed=1`, ""), sentence);
+  assert.equal(
+    parsePhrase(`?word=${encodeURIComponent(sentence)}`, ""),
+    sentence,
+    "a sentence that arrives as `word` is not cut down to its first word",
+  );
+  assert.equal(parsePhrase("?phrase=", "#/λόγος"), "λόγος");
+  assert.equal(parsePhrase("?word=λόγος", ""), "λόγος");
+  assert.equal(parsePhrase("", ""), "");
+  assert.equal(parsePhrase(`?phrase=${encodeURIComponent(sentence)}`, "").split(" ").length, 4);
+  assert.equal(MAX_TOKENS, 40);
+});
+
+test("a missing form guesses its lemma from the stem, and the guess is limited", () => {
+  const entries = [
+    { l: "λόγος", h: 1 },
+    { l: "λογίζομαι", h: 2 },
+    { l: "λέγω", h: 1 },
+    { l: "λύω", h: 1 },
+  ];
+  assert.deepEqual(guessHeadwords(entries, "λόγου").map((entry) => entry.l), ["λόγος"]);
+  assert.deepEqual(guessHeadwords(entries, "λέγει").map((entry) => entry.l), ["λέγω"]);
+  assert.deepEqual(guessHeadwords(entries, "λόγοισι").map((entry) => entry.l), ["λόγος"]);
+  assert.deepEqual(guessHeadwords(entries, "λύω").map((entry) => entry.l), [], "a headword is not guessed from itself");
+  assert.deepEqual(guessHeadwords(entries, "ξένος").map((entry) => entry.l), []);
+  assert.equal(
+    guessHeadwords([{ l: "μηνίω" }, { l: "μήνη" }, { l: "μῆνις" }], "μῆνιν")[0].l,
+    "μῆνις",
+    "the longest stem wins over a shorter headword that happens to start the same way",
+  );
+  assert.deepEqual(guessHeadwords(entries, "").map((entry) => entry.l), []);
+  assert.ok(guessHeadwords([{ l: "λόγος" }, { l: "λογικός" }, { l: "λόγχη" }], "λόγου", 2).length <= 2);
 });
 
 test("matching prefers the exact headword and keeps every homograph", () => {

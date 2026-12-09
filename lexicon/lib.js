@@ -99,6 +99,41 @@ export function parseTarget(search, hash) {
   return cleanWord(decodeURIComponent(String(hash ?? "").replace(/^#\/?/, "")));
 }
 
+/* A sentence is read word by word, so the phrase keeps its spacing and its
+ * punctuation while the words are looked up one at a time. */
+export const MAX_PHRASE = 400;
+export const MAX_TOKENS = 40;
+
+export function phraseWords(value) {
+  return String(value ?? "").trim().split(/\s+/).filter(Boolean);
+}
+
+export function cleanPhrase(value) {
+  return phraseWords(value).join(" ").normalize("NFC").slice(0, MAX_PHRASE);
+}
+
+/* A token keeps the comma or the full stop it was written with, because the
+ * sentence view prints the sentence as it stands. */
+export function tokenWord(token) {
+  return String(token ?? "").replace(/^[^\p{L}\p{M}]+|[^\p{L}\p{M}]+$/gu, "").normalize("NFC");
+}
+
+export function isPhrase(value) {
+  return phraseWords(cleanPhrase(value)).length > 1;
+}
+
+/* Routing for a whole sentence: `?phrase=…` first, then a word, then the hash.
+ * A selection that arrives in `word` still reads as a phrase, so an older link
+ * with spaces in it is not cut down to its first word. */
+export function parsePhrase(search, hash) {
+  const params = new URLSearchParams(String(search ?? "").replace(/^\?/, ""));
+  const phrase = cleanPhrase(params.get("phrase") ?? "");
+  if (phrase) return phrase;
+  const word = cleanPhrase(params.get("word") ?? "");
+  if (word) return word;
+  return cleanPhrase(decodeURIComponent(String(hash ?? "").replace(/^#\/?/, "")));
+}
+
 export function isEmbedded(search) {
   return new URLSearchParams(String(search ?? "").replace(/^\?/, "")).get("embed") === "1";
 }
@@ -135,6 +170,43 @@ export function suggestHeadwords(entries, word, limit = 12) {
       return folded.startsWith(stem) || stem.startsWith(folded);
     })
     .slice(0, limit);
+}
+
+/* A word the lexicon does not list is usually an inflected form. Trimming its
+ * ending and keeping the headwords that start with what is left is a guess, not
+ * a parse: λόγου reaches λόγος, λέγει reaches λέγω. The page marks a guess as a
+ * guess and puts the Perseus parser beside it, because only a parser knows the
+ * case and the tense. */
+export function guessHeadwords(entries, word, limit = 2) {
+  const list = Array.isArray(entries) ? entries : [];
+  const key = fold(word);
+  if (!key) return [];
+  const candidates = [];
+  for (let cut = 1; cut <= Math.min(5, key.length - 3); cut += 1) {
+    const stem = key.slice(0, -cut);
+    for (const entry of list) {
+      const folded = fold(entry.l);
+      if (folded.length <= stem.length || !folded.startsWith(stem)) continue;
+      const extra = folded.length - stem.length;
+      if (extra <= 4) candidates.push({ entry, extra, cut });
+    }
+  }
+  // The longest stem is the strongest evidence: μῆνιν keeps μηνι and reaches
+  // μῆνις, rather than trimming to μην and finding μήνη by luck. Only then does
+  // the closest headword decide.
+  candidates.sort(
+    (a, b) => a.cut - b.cut || a.extra - b.extra || fold(a.entry.l).localeCompare(fold(b.entry.l)),
+  );
+  const seen = new Set();
+  const out = [];
+  for (const { entry } of candidates) {
+    const id = `${entry.l}:${entry.h ?? 1}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push(entry);
+    if (out.length >= limit) break;
+  }
+  return out;
 }
 
 export function bibliographicCitation(entry, lexicon) {

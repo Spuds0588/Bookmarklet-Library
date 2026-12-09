@@ -1,8 +1,8 @@
 /**
  * @name 🏛️ Ancient Greek lookup
  * @category text
- * @description Open the selected Ancient Greek word in the library's own LSJ lexicon page.
- * @tags greek, ancient greek, dictionary, lexicon, lsj, classics, define
+ * @description Open the selected Ancient Greek word, or a whole sentence word by word, in the library's own LSJ lexicon page.
+ * @tags greek, ancient greek, dictionary, lexicon, lsj, classics, define, sentence
  * @traits network, web-app
  * @added 2026-12-07
  * @featured false
@@ -12,6 +12,7 @@ void (function () {
   const HOST_ID = "bl-greek-host";
   const FRAME_MS = 8000;
   const MAX_WORD = 60;
+  const MAX_PHRASE = 400;
 
   /* The word as a person meant it: the first token of the selection, without
    * the punctuation a sentence wraps it in, in one Unicode form. */
@@ -20,11 +21,23 @@ void (function () {
     return first.replace(/^[^\p{L}\p{M}]+|[^\p{L}\p{M}]+$/gu, "").normalize("NFC").slice(0, MAX_WORD);
   };
 
+  /* The whole selection, spacing and punctuation kept, so the page can read a
+   * sentence word by word rather than answer with its first word alone. */
+  const cleanPhrase = (value) =>
+    String(value ?? "").trim().split(/\s+/).filter(Boolean).join(" ").normalize("NFC").slice(0, MAX_PHRASE);
+
+  const isPhrase = (value) => cleanPhrase(value).split(" ").filter(Boolean).length > 1;
+
   /* The lexicon page renders the entry; this only chooses what to ask it for.
-   * `embed` strips the page's own masthead because the panel already has one. */
-  const lexiconUrl = (base, word) => {
+   * One word travels as `word`; a sentence travels as `phrase`, because the
+   * page reads the two differently. `embed` strips the page's own masthead
+   * because the panel already has one. */
+  const lexiconUrl = (base, text) => {
     const url = new URL(base);
-    if (word) url.searchParams.set("word", word);
+    const phrase = cleanPhrase(text);
+    const word = cleanWord(phrase);
+    if (isPhrase(phrase)) url.searchParams.set("phrase", phrase);
+    else if (word) url.searchParams.set("word", word);
     url.searchParams.set("embed", "1");
     return url.href;
   };
@@ -49,13 +62,15 @@ void (function () {
   const isClose = (event, frame, origin) => fromFrame(event, frame, origin) && event?.data?.type === "bl-lexicon-close";
 
   if (globalThis.__BL_TEST__) {
-    globalThis.__BL_TEST__.greek = { cleanWord, lexiconUrl, originOf, isReady, isClose };
+    globalThis.__BL_TEST__.greek = { cleanWord, cleanPhrase, isPhrase, lexiconUrl, originOf, isReady, isClose };
     return;
   }
 
   document.getElementById(HOST_ID)?.remove();
   const previousFocus = document.activeElement;
-  const word = cleanWord(window.getSelection?.()?.toString() ?? "");
+  const phrase = cleanPhrase(window.getSelection?.()?.toString() ?? "");
+  const word = cleanWord(phrase);
+  const label = phrase || "Ancient Greek";
   const origin = originOf(BASE);
 
   const el = (tag, className, text) => {
@@ -99,12 +114,12 @@ void (function () {
   const card = el("div", "card");
   card.setAttribute("role", "dialog");
   card.setAttribute("aria-modal", "true");
-  card.setAttribute("aria-label", word ? `LSJ entry for ${word}` : "LSJ lexicon");
+  card.setAttribute("aria-label", phrase ? `Ancient Greek: ${phrase}` : "LSJ lexicon");
 
   const bar = el("div", "bar");
-  bar.append(el("span", "kicker", "LSJ"), el("span", "word", word || "Ancient Greek"));
+  bar.append(el("span", "kicker", "LSJ"), el("span", "word", label));
   const openTab = el("a", "tab", "Open in tab");
-  openTab.href = lexiconUrl(BASE, word);
+  openTab.href = lexiconUrl(BASE, phrase);
   openTab.target = "_blank";
   openTab.rel = "noopener noreferrer";
   const close = el("button", "x", "×");
@@ -114,8 +129,8 @@ void (function () {
 
   const frame = document.createElement("iframe");
   frame.className = "frame";
-  frame.title = word ? `LSJ entry for ${word}` : "LSJ lexicon";
-  frame.src = lexiconUrl(BASE, word);
+  frame.title = phrase ? `Ancient Greek: ${phrase}` : "LSJ lexicon";
+  frame.src = lexiconUrl(BASE, phrase);
 
   card.append(bar, frame);
   backdrop.append(card);
@@ -156,7 +171,7 @@ void (function () {
       return node;
     };
     panel.append(
-      link("Open the lexicon", lexiconUrl(BASE, word)),
+      link("Open the lexicon", lexiconUrl(BASE, phrase)),
       link("Logeion", `https://logeion.uchicago.edu/lookup/${encodeURIComponent(word || "")}`),
       link("Perseus LSJ", "https://www.perseus.tufts.edu/hopper/collection?collection=Perseus:collection:Greco-Roman"),
     );

@@ -275,6 +275,80 @@ main { padding: 24px clamp(16px, 4vw, 44px) 48px; max-width: 1180px; margin: 0 a
 .missing li { margin: 3px 0; }
 .missing .word { font-family: Georgia, "Times New Roman", serif; font-size: 24px; }
 
+/* A sentence read word by word: the word on the left, what the lexica say on
+ * the right, one row per word in the order it was written. */
+.phrase { max-width: 86ch; }
+
+.phrase-head { padding-bottom: 14px; border-bottom: 1px solid var(--rule); }
+
+.phrase-head h2 {
+  margin: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(22px, 3.6vw, 32px);
+  font-weight: 400;
+  line-height: 1.3;
+  hyphens: none;
+}
+
+.phrase-note { max-width: 76ch; margin: 14px 0 0; color: var(--muted); font-size: 14px; }
+
+.phrase-words { margin: 18px 0 0; padding: 0; list-style: none; }
+
+.phrase-word {
+  display: grid;
+  grid-template-columns: minmax(7em, 11em) minmax(0, 1fr);
+  gap: 4px 18px;
+  padding: 11px 0;
+  border-top: 1px solid var(--hair-soft);
+}
+
+.phrase-token {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 19px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.phrase-body p { margin: 0 0 4px; }
+.phrase-body p:last-child { margin-bottom: 0; }
+
+.phrase-source .mono { margin-right: 9px; color: var(--muted); }
+.phrase-source .sep { padding: 0 7px; color: var(--muted); }
+
+.phrase-source .lemma {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 16px;
+  text-decoration: underline;
+  text-decoration-color: var(--hair);
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.phrase-source .lemma:hover { text-decoration-color: var(--ink); }
+.phrase-source .count { margin-left: 5px; color: var(--muted); font-size: 11px; }
+
+.phrase-none { color: var(--muted); font-size: 14px; }
+
+.phrase-gloss { margin-top: 3px; font-family: Georgia, "Times New Roman", serif; font-size: 15px; line-height: 1.55; }
+
+.phrase-links { color: var(--muted); font-size: 13px; }
+.phrase-links a { margin-right: 12px; }
+
+.badge {
+  margin-left: 9px;
+  padding: 1px 5px;
+  border: 1px solid var(--hair);
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
 .browse { columns: 3 190px; column-gap: 28px; margin: 16px 0 0; padding: 0; list-style: none; }
 .browse li { break-inside: avoid; padding: 2px 0; }
 .browse button { padding: 0; border: 0; background: none; color: var(--ink); font-family: Georgia, "Times New Roman", serif; font-size: 16px; cursor: pointer; }
@@ -315,6 +389,8 @@ main { padding: 24px clamp(16px, 4vw, 44px) 48px; max-width: 1180px; margin: 0 a
   .aside dl { grid-template-columns: 1fr; gap: 2px 0; }
   .aside dd { margin-bottom: 8px; }
   .sense { grid-template-columns: 2em minmax(0, 1fr); }
+  .phrase-word { grid-template-columns: 1fr; gap: 2px 0; }
+  .phrase-token { font-size: 17px; }
 }
 
 /* Inside the bookmarklet panel the page is already framed by a titled bar, so

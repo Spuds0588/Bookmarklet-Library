@@ -23,6 +23,12 @@ Instead, each entry carries the links a scholar would open next: its own entry a
 
 The page explains how to read an entry: Roman numerals are the main sense divisions, arabic numerals and letters the finer ones, indentation follows that order, and the small grammatical abbreviations are listed in a legend.
 
+## A sentence, read word by word
+
+Selecting a whole sentence gives a reading, not a translation. The bookmarklet sends the sentence as `?phrase=…`; the page keeps its words in order with their punctuation, looks each word up in both lexica, and prints one row per word: the headword it found, the number of senses, and the first sense as a short excerpt. A click on a headword opens its full entry.
+
+A word in the accusative or the aorist is usually not a headword, so a miss falls back to **a guess**: the page trims the ending and keeps headwords that start with what is left (`λόγου` reaches `λόγος`, `ἔλεξα` is out of reach). A guessed row is marked **guessed form** and carries no gloss, because a guessed lemma is not the meaning of that word; the Perseus word study link beside it is the honest answer. The page says in its own words that this is not a translation: the lexica give the senses a word can carry, and know nothing about the syntax of the sentence. A selection longer than 40 words is read to the fortieth and says so.
+
 ## Data files
 
 ```

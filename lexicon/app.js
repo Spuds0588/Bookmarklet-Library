@@ -1,22 +1,28 @@
 import {
   ABBREVIATIONS,
   bibliographicCitation,
+  cleanPhrase,
   cleanWord,
   FILE_LETTER,
   fold,
+  guessHeadwords,
   isEmbedded,
+  isPhrase,
   letterOf,
   logeionUrl,
   lsjGrUrl,
   matchEntries,
   matchIndex,
-  parseTarget,
+  MAX_TOKENS,
+  parsePhrase,
   perseusMiddleLiddellUrl,
   perseusMorphUrl,
   perseusUrl,
+  phraseWords,
   prefixOf,
   scaifeSearchUrl,
   suggestHeadwords,
+  tokenWord,
   translit,
 } from "./lib.js";
 
@@ -304,6 +310,168 @@ function renderMissing(word, near, lexicon) {
   document.title = `${word} — not in the ${lexicon.short}`;
 }
 
+/* A sentence, read word by word ------------------------------------------- */
+
+/* Each lexicon is asked separately, so a word the LSJ has and Middle Liddell
+ * lacks still shows both answers instead of one. A miss falls back to the
+ * stem guess, which the row labels. */
+async function analyseWord(word) {
+  return Promise.all(
+    lexica().map(async (lexicon) => {
+      const rows = await chunkFor(lexicon, word).catch(() => []);
+      const match = matchEntries(rows, word);
+      if (match.entries.length) return { lexicon, how: match.how, entries: match.entries };
+      const guessed = guessHeadwords(rows, word);
+      return { lexicon, how: guessed.length ? "guess" : "none", entries: guessed };
+    }),
+  );
+}
+
+const shorten = (text, max = 170) => {
+  const clean = String(text ?? "").replace(/\s+/g, " ").trim();
+  return clean.length > max ? `${clean.slice(0, max - 1).trimEnd()}…` : clean;
+};
+
+const firstSense = (entry) => shorten(entry.s?.find((sense) => sense.t)?.t ?? "");
+
+function phraseSource(result) {
+  const line = el("p", "phrase-source");
+  line.append(el("span", "mono", result.lexicon.short));
+  if (!result.entries.length) {
+    line.append(el("span", "phrase-none", "no entry"));
+    return line;
+  }
+  // Homographs of one headword read as one word in a sentence; the entry shows
+  // them apart.
+  const entries = result.entries.filter(
+    (entry, index, all) => all.findIndex((other) => other.l === entry.l) === index,
+  );
+  entries.forEach((entry, index) => {
+    if (index) line.append(el("span", "sep", "·"));
+    const button = el("button", "lemma", entry.l);
+    button.type = "button";
+    button.lang = "grc";
+    button.title = `Open the ${result.lexicon.short} entry for ${entry.l}`;
+    button.addEventListener("click", () => openWord(entry.l, { src: result.lexicon.id }));
+    line.append(button);
+    if (entry.s?.length) line.append(el("span", "count", String(entry.s.length)));
+  });
+  if (result.how === "guess") {
+    const badge = el("span", "badge", "guessed form");
+    badge.title = "The ending was trimmed to find this headword. It is not a parse: the Perseus word study tool gives the case and the tense.";
+    line.append(badge);
+  }
+  return line;
+}
+
+function phraseRow(row) {
+  const item = el("li", "phrase-word");
+  const token = el("span", "phrase-token", row.token);
+  token.lang = "grc";
+  item.append(token);
+
+  const body = el("div", "phrase-body");
+  if (!row.per.length) {
+    body.append(el("p", "phrase-none", "Only a word is looked up."));
+    item.append(body);
+    return item;
+  }
+
+  const found = row.per.filter((result) => result.entries.length);
+  if (!found.length) {
+    body.append(el("p", "phrase-none", "No headword matches this word."));
+  } else {
+    for (const result of found) body.append(phraseSource(result));
+    // A guessed lemma is not the meaning of this word, so it carries no gloss.
+    const certain = found.find((result) => result.how !== "guess");
+    if (certain) body.append(el("p", "phrase-gloss", firstSense(certain.entries[0])));
+  }
+
+  const links = el("p", "phrase-links");
+  if (found.length !== row.per.length || found.some((result) => result.how === "guess")) {
+    links.append(link("Perseus word study", perseusMorphUrl(row.word)));
+    links.append(link("Logeion", logeionUrl(row.word)));
+  }
+  if (found.length && found.every((result) => result.lexicon.id !== "lsj")) {
+    links.append(link("lsj.gr", lsjGrUrl(found[0].entries[0].l)));
+  }
+  if (links.childElementCount) body.append(links);
+
+  item.append(body);
+  return item;
+}
+
+function renderPhrase(phrase, rows, truncated) {
+  main.replaceChildren();
+  const block = el("section", "phrase");
+  const head = el("header", "phrase-head");
+  const title = el("h2", null, phrase);
+  title.lang = "grc";
+  head.append(title);
+  head.append(
+    el("p", "translit", `${rows.length} ${rows.length === 1 ? "word" : "words"} · read word by word`),
+  );
+  block.append(head);
+
+  block.append(
+    el(
+      "p",
+      "phrase-note",
+      "Each word is looked up as a headword, in the LSJ and in Middle Liddell. This is not a translation: the lexica give the senses a word can carry, and they know nothing about the syntax of this sentence. A guessed form is marked, because a stem guess is not a parse. Follow the Perseus word study link to see the case and the tense.",
+    ),
+  );
+
+  const actions = el("p", "phrase-links");
+  actions.append(link("Scaife corpus search for these words", scaifeSearchUrl(phrase)));
+  block.append(actions);
+
+  const list = el("ol", "phrase-words");
+  for (const row of rows) list.append(phraseRow(row));
+  block.append(list);
+
+  if (truncated) {
+    block.append(el("p", "phrase-note", `Only the first ${MAX_TOKENS} words are read.`));
+  }
+
+  main.append(block);
+  document.title = `${shorten(phrase, 60)} — word by word`;
+}
+
+async function openPhrase(phrase, options = {}) {
+  const words = phraseWords(phrase);
+  const shown = words.slice(0, MAX_TOKENS);
+  say("Reading the words…");
+  main.replaceChildren(el("p", "intro", "Reading the sentence word by word…"));
+  try {
+    const rows = await Promise.all(
+      shown.map(async (token) => {
+        const word = tokenWord(token);
+        return { token, word, per: word ? await analyseWord(word) : [] };
+      }),
+    );
+    renderPhrase(phrase, rows, words.length > MAX_TOKENS);
+    updateUrl("", null, phrase);
+    renderLetters("");
+    notifyParent(phrase, options.src ?? "");
+  } catch (error) {
+    renderError(phrase, error);
+  } finally {
+    say("");
+  }
+}
+
+/* One entry point for a word and for a sentence, so every route (the form, the
+ * query string, a hash) reads a selection the same way. */
+async function openTarget(value, options = {}) {
+  const phrase = cleanPhrase(value);
+  if (!phrase) {
+    renderIntro();
+    return;
+  }
+  if (isPhrase(phrase)) return openPhrase(phrase, options);
+  return openWord(phrase, options);
+}
+
 function renderBrowse(letter, entries) {
   main.replaceChildren();
   const block = el("section");
@@ -347,9 +515,10 @@ function renderIntro() {
 
 /* Routing ----------------------------------------------------------------- */
 
-function updateUrl(word, lexicon) {
+function updateUrl(word, lexicon, phrase) {
   const params = new URLSearchParams();
-  if (word) params.set("word", word);
+  if (phrase) params.set("phrase", phrase);
+  else if (word) params.set("word", word);
   if (lexicon && lexicon.id !== lexica()[0]?.id) params.set("src", lexicon.id);
   if (embedded) params.set("embed", "1");
   const next = `${location.pathname}${params.toString() ? `?${params}` : ""}`;
@@ -510,7 +679,7 @@ input.addEventListener("keydown", (event) => {
 form.addEventListener("submit", (event) => {
   event.preventDefault();
   closeSuggestions();
-  openWord(input.value);
+  openTarget(input.value);
 });
 
 document.addEventListener("click", (event) => {
@@ -518,8 +687,8 @@ document.addEventListener("click", (event) => {
 });
 
 window.addEventListener("hashchange", () => {
-  const word = parseTarget(location.search, location.hash);
-  if (word) openWord(word);
+  const target = parsePhrase(location.search, location.hash);
+  if (target) openTarget(target);
 });
 
 /* Focus inside a frame swallows Escape before the panel that framed the page
@@ -543,10 +712,10 @@ async function boot() {
     meta = null;
   }
   const params = new URLSearchParams(location.search);
-  const target = parseTarget(location.search, location.hash);
+  const target = parsePhrase(location.search, location.hash);
   if (target) {
     input.value = target;
-    await openWord(target, { src: params.get("src") ?? "" });
+    await openTarget(target, { src: params.get("src") ?? "" });
   } else {
     renderIntro();
     notifyParent("");
