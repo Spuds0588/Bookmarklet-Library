@@ -217,7 +217,7 @@ main { padding: 24px clamp(16px, 4vw, 44px) 48px; max-width: 1180px; margin: 0 a
   text-transform: uppercase;
 }
 
-.glance-row dd { margin: 0; font-size: 14px; line-height: 1.5; }
+.glance-row dd { margin: 0; font-size: 16px; line-height: 1.5; }
 
 .sources button:hover:not(:disabled) { border-color: var(--rule); }
 .sources button[aria-pressed="true"] { border-color: var(--rule); background: var(--ink); color: var(--paper); }
@@ -358,16 +358,44 @@ main { padding: 24px clamp(16px, 4vw, 44px) 48px; max-width: 1180px; margin: 0 a
 .phrase-source .lemma:hover { text-decoration-color: var(--ink); }
 .phrase-source .count { margin-left: 5px; color: var(--muted); font-size: 11px; }
 
-.phrase-source { margin: 0 0 9px; }
+.phrase-source { margin: 0; }
+.phrase-source + .phrase-source { margin-top: 5px; }
 .phrase-source:last-child { margin-bottom: 0; }
 
-.phrase-gloss { margin-top: 2px; font-size: 14px; line-height: 1.5; }
+.phrase-meanings { margin: 0 0 7px; }
 
-.phrase-gloss .guess-label {
-  margin-right: 5px;
+.phrase-meaning {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.phrase-meaning-tag {
+  display: inline-block;
+  margin-right: 8px;
+  padding: 1px 5px;
+  border: 1px solid var(--hair);
   color: var(--muted);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 11px;
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.phrase-others {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.phrase-others .sep { padding: 0 6px; }
+
+.phrase-other-source {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10px;
+  letter-spacing: 0.04em;
 }
 
 .phrase-none { color: var(--muted); font-size: 14px; }

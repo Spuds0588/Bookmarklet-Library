@@ -377,12 +377,77 @@ const shorten = (text, max = 170) => {
   return clean.length > max ? `${clean.slice(0, max - 1).trimEnd()}…` : clean;
 };
 
-const firstSense = (entry) => shorten(plain(entry.s?.find((sense) => sense.t)?.t ?? ""));
+/* A sense often opens with the forms or the references the lexicon is
+ * discussing, and only then gives the English (":— wrath"). The gloss is the
+ * part that starts with an English word, so a row does not lead with Greek
+ * citations when a reader wants the meaning. */
+const glossFrom = (text) => {
+  const clean = plain(text).trim();
+  const tail = clean.split(/[:.]—/).pop().trim();
+  for (const candidate of [tail, clean]) {
+    if (candidate && /^[a-z]{2,}\b/.test(candidate) && /[a-z]{3,}/.test(candidate.slice(0, 40))) return candidate;
+  }
+  return "";
+};
 
-/* One lexicon's answer for one word: the headword it found, how many senses it
- * has, and the first sense itself. The meaning is the point of the row, so it
- * is printed here rather than left behind a tab; both lexica are read side by
- * side for the same word. */
+const firstSense = (entry) => {
+  const senses = entry.s ?? [];
+  for (const sense of senses) {
+    const gloss = glossFrom(sense.t ?? "");
+    if (gloss) return shorten(gloss);
+  }
+  return shorten(plain(senses.find((sense) => sense.t)?.t ?? ""));
+};
+
+/* The English comes first. The row leads with the first sense in the largest
+ * text on the line, then names the other lexicon that has an answer, and only
+ * then prints the headwords and their links. A reader scans the meanings down
+ * the passage; the citations are there when they want them. */
+const LEAD_ORDER = ["ml", "as", "lsj"];
+const leadRank = (result) => {
+  const index = LEAD_ORDER.indexOf(result.lexicon.id);
+  return index < 0 ? LEAD_ORDER.length : index;
+};
+
+function phraseMeaning(found) {
+  const block = el("div", "phrase-meanings");
+  // An exact match beats a guess, and Middle Liddell is read first among equals:
+  // its short English sense is the quick answer a beginner wants on that line.
+  const lead = [...found].sort(
+    (a, b) => Number(a.how === "guess") - Number(b.how === "guess") || leadRank(a) - leadRank(b),
+  )[0];
+  const leadGloss = firstSense(lead.entries[0]);
+  if (leadGloss) {
+    const line = el("p", "phrase-meaning");
+    const tag = el(
+      "span",
+      "phrase-meaning-tag",
+      lead.how === "guess" ? `If this is ${lead.entries[0].l}` : lead.lexicon.short,
+    );
+    line.append(tag, document.createTextNode(leadGloss));
+    block.append(line);
+  }
+
+  const others = found.filter((result) => result !== lead && firstSense(result.entries[0]));
+  if (others.length) {
+    const line = el("p", "phrase-others");
+    others.forEach((result, index) => {
+      if (index) line.append(el("span", "sep", "·"));
+      const label =
+        result.how === "guess"
+          ? `${result.lexicon.short} · if ${result.entries[0].l}`
+          : result.lexicon.short;
+      line.append(el("span", "phrase-other-source", `${label}: `));
+      line.append(document.createTextNode(shorten(firstSense(result.entries[0]), 90)));
+    });
+    block.append(line);
+  }
+  return block;
+}
+
+/* The headword each lexicon actually matched, with its sense count; the meaning
+ * is above, so this block is the way into the full entry rather than a second
+ * gloss. */
 function phraseSource(result) {
   const block = el("div", "phrase-source");
   const head = el("p", "phrase-source-head");
@@ -410,21 +475,12 @@ function phraseSource(result) {
     }
   });
 
-  const guessed = result.how === "guess";
-  if (guessed) {
+  if (result.how === "guess") {
     const badge = el("span", "badge", "guessed form");
     badge.title = "The ending was trimmed to find this headword. It is not a parse: the Perseus word study tool gives the case and the tense.";
     head.append(badge);
   }
   block.append(head);
-
-  const gloss = firstSense(entries[0]);
-  if (gloss) {
-    const line = el("p", guessed ? "phrase-gloss guessed" : "phrase-gloss");
-    if (guessed) line.append(el("span", "guess-label", `If this is ${entries[0].l}:`));
-    line.append(document.createTextNode(gloss));
-    block.append(line);
-  }
   return block;
 }
 
@@ -445,6 +501,7 @@ function phraseRow(row) {
   if (!found.length) {
     body.append(el("p", "phrase-none", "No dictionary form found for this word. It may be inflected."));
   } else {
+    body.append(phraseMeaning(found));
     for (const result of found) body.append(phraseSource(result));
   }
 
