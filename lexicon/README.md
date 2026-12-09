@@ -21,7 +21,7 @@ The build keeps each entry whole: the headword, its article or gender, its part 
 
 What the data does **not** carry is a link on each individual reference. There are 551,331 of them in the LSJ; the URNs alone were most of the file size, and the Perseus entry link on every page opens the same entry with each citation hyperlinked.
 
-Instead, each entry carries the links a scholar would open next: its own entry at Perseus (the LSJ by Perseus id, Middle Liddell by Beta Code key), the Perseus Word Study Tool for an inflected form, [Logeion](https://logeion.uchicago.edu/) (which adds Autenrieth for Homer, Abbott-Smith for the New Testament and Bailly), [lsj.gr](https://lsj.gr/) and a Scaife corpus search. The page prints the bibliographic citation for the entry it is showing, naming the lexicon actually being read.
+Each of those links opens in a new tab and carries the same small arrow, so the frame keeps the entry that is being read. Otherwise, each entry carries the links a scholar would open next: its own entry at Perseus (the LSJ by Perseus id, Middle Liddell by Beta Code key), the Perseus Word Study Tool for an inflected form, [Logeion](https://logeion.uchicago.edu/) (which adds Autenrieth for Homer, Abbott-Smith for the New Testament and Bailly), [lsj.gr](https://lsj.gr/) and a Scaife corpus search. The page prints the bibliographic citation for the entry it is showing, naming the lexicon actually being read.
 
 The page explains how to read an entry: Roman numerals are the main sense divisions, arabic numerals and letters the finer ones, indentation follows that order, and the small grammatical abbreviations are listed in a legend.
 

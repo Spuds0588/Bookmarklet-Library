@@ -51,11 +51,28 @@ const el = (tag, className, text) => {
   return node;
 };
 
+/* Every link here leaves the lexicon, so each one opens in a new tab and
+ * carries the same small arrow: a reader can tell before the click that the
+ * lookup does not replace the entry they are reading. */
+const externalIcon = () => {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 12 12");
+  svg.setAttribute("class", "link-icon");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("focusable", "false");
+  const path = document.createElementNS(ns, "path");
+  path.setAttribute("d", "M3.2 8.8 8.8 3.2M4.6 3.2h4.2v4.2");
+  svg.append(path);
+  return svg;
+};
+
 const link = (label, href, className) => {
   const node = el("a", className, label);
   node.href = href;
   node.rel = "noopener noreferrer";
   node.target = "_blank";
+  node.append(externalIcon());
   return node;
 };
 
