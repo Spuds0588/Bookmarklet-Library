@@ -1,7 +1,7 @@
 /**
  * @name 🏛️ Ancient Greek lookup
  * @category text
- * @description Open the selected Ancient Greek word, or a whole sentence word by word, in the library's own LSJ lexicon page.
+ * @description Open the selected Ancient Greek word, or a whole sentence word by word, in the library's own Greek lexica page.
  * @tags greek, ancient greek, dictionary, lexicon, lsj, classics, define, sentence
  * @traits network, web-app
  * @added 2026-12-07
@@ -115,10 +115,10 @@ void (function () {
   const card = el("div", "card");
   card.setAttribute("role", "dialog");
   card.setAttribute("aria-modal", "true");
-  card.setAttribute("aria-label", phrase ? `Ancient Greek: ${phrase}` : "LSJ lexicon");
+  card.setAttribute("aria-label", phrase ? `Ancient Greek: ${phrase}` : "Greek lexica");
 
   const bar = el("div", "bar");
-  bar.append(el("span", "kicker", "LSJ"), el("span", "word", label));
+  bar.append(el("span", "kicker", "Lexicon"), el("span", "word", label));
   const openTab = el("a", "tab", "Open in tab");
   openTab.href = lexiconUrl(BASE, phrase);
   openTab.target = "_blank";
@@ -130,7 +130,7 @@ void (function () {
 
   const frame = document.createElement("iframe");
   frame.className = "frame";
-  frame.title = phrase ? `Ancient Greek: ${phrase}` : "LSJ lexicon";
+  frame.title = phrase ? `Ancient Greek: ${phrase}` : "Greek lexica";
   frame.src = lexiconUrl(BASE, phrase);
 
   card.append(bar, frame);

@@ -29,6 +29,7 @@ import {
   scaifeSearchUrl,
   suggestHeadwords,
   tokenWord,
+  translateUrl,
   translit,
   unicodeToBeta,
 } from "../lexicon/lib.js";
@@ -175,6 +176,11 @@ test("the deep links go to the entry in the lexicon a scholar would open", () =>
   );
   assert.equal(perseusMorphUrl("λόγος"), "https://www.perseus.tufts.edu/hopper/morph?l=lo%2Fgos&la=greek");
   assert.equal(scaifeSearchUrl("ἄνθρωπος"), "https://scaife.perseus.org/search/?q=%E1%BC%84%CE%BD%CE%B8%CF%81%CF%89%CF%80%CE%BF%CF%82");
+  const translation = new URL(translateUrl("λόγος, ὁ"));
+  assert.equal(translation.origin + translation.pathname, "https://translate.google.com/");
+  assert.equal(translation.searchParams.get("sl"), "el", "the source language is Greek");
+  assert.equal(translation.searchParams.get("tl"), "en");
+  assert.equal(translation.searchParams.get("text"), "λόγος, ὁ", "every word is carried to the translator");
 });
 
 test("Beta Code keeps the breathing and the accent the lexicon prints", () => {
@@ -212,12 +218,17 @@ test("the built data is whole and the page can find its files", async () => {
   assert.equal(meta.source.licence, "CC BY-SA 4.0");
   assert.match(meta.source.text, /^https:\/\/github\.com\/PerseusDL\/lexica/);
 
-  assert.deepEqual(meta.lexica.map((lexicon) => lexicon.id), ["lsj", "ml"], "the page offers both lexica");
+  assert.deepEqual(meta.lexica.map((lexicon) => lexicon.id), ["lsj", "ml", "as"], "the page offers all three lexica");
   const ml = meta.lexica[1];
   assert.equal(ml.path, "ml", "Middle Liddell sits in its own folder");
   assert.ok(ml.entries > 36000, "Middle Liddell was built, not skipped");
   assert.match(ml.citation, /Intermediate Greek–English Lexicon/);
   assert.match(ml.licence, /CC BY-SA 3\.0 US/);
+  const as = meta.lexica[2];
+  assert.equal(as.path, "as", "Abbott-Smith sits in its own folder");
+  assert.ok(as.entries > 5000, "Abbott-Smith was built, not skipped");
+  assert.match(as.citation, /Manual Greek Lexicon of the New Testament/);
+  assert.match(as.licence, /Public domain/);
 
   const counts = Object.values(meta.counts).reduce((sum, count) => sum + count, 0);
   assert.equal(counts, meta.headwords, "every headword is in a letter index");
@@ -247,6 +258,23 @@ test("the Middle Liddell entry is its own text, in Greek letters", async () => {
   assert.match(text, /oratio/, "the English senses are kept");
   assert.match(text, /λόγου ἕνεκα/, "the Greek quotations are converted from Beta Code");
   assert.doesNotMatch(text, /lo\/gos|a\)nh\/r/, "the Beta Code was converted, not copied");
+});
+
+test("the Abbott-Smith entry is the New Testament lexicon's own text", async () => {
+  const list = JSON.parse(await readFile(path.join(data, "as", "e", "ag.json"), "utf8"));
+  const { entries } = matchEntries(list, "ἀγάπη");
+  assert.equal(entries.length, 1);
+  const [entry] = entries;
+  assert.equal(entry.t, "ἀγάπη, -ης, ἡ");
+  assert.ok(entry.s.length > 4, "the entry keeps its sense divisions");
+  const text = entry.s.map((sense) => sense.t).join(" ");
+  assert.match(text, /^love, goodwill, esteem/, "the first sense starts with the meaning");
+  assert.match(text, /Mt 22:37|Jo 13:35/, "the New Testament references are kept");
+
+  const logos = JSON.parse(await readFile(path.join(data, "as", "e", "lo.json"), "utf8"));
+  const { entries: found } = matchEntries(logos, "λόγος");
+  assert.ok(found[0].s.length > 10);
+  assert.match(found[0].s.map((sense) => sense.t).join(" "), /a word/, "λόγος is glossed, not only numbered");
 });
 
 test("the LSJ entry for λόγος is the lexicon's, with its quotations and references", async () => {

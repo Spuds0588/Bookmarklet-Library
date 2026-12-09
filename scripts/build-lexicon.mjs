@@ -31,8 +31,12 @@ const arg = (name) => process.argv.find((item) => item.startsWith(`--${name}=`))
 
 const sourceDir = arg("source");
 const mlFile = arg("ml");
-if (!sourceDir) {
-  console.error("usage: node scripts/build-lexicon.mjs --source=/path/to/lsj-xml [--ml=/path/to/ml.xml]");
+const asFile = arg("as");
+if (!sourceDir && !asFile) {
+  console.error(
+    "usage: node scripts/build-lexicon.mjs --source=/path/to/lsj-xml [--ml=/path/to/ml.xml] [--as=/path/to/abbott-smith.xml]",
+  );
+  console.error("       node scripts/build-lexicon.mjs --as=/path/to/abbott-smith.xml   (adds Abbott-Smith to the built data)");
   process.exit(1);
 }
 
@@ -62,6 +66,18 @@ const LEXICA = {
     text: "https://github.com/blinskey/middle-liddell",
     unicode: "",
   },
+  as: {
+    id: "as",
+    name: "Abbott-Smith",
+    short: "Abbott-Smith",
+    title: "A Manual Greek Lexicon of the New Testament (1922)",
+    citation: "Abbott-Smith, A Manual Greek Lexicon of the New Testament (New York: Scribner’s, 1922)",
+    path: "as",
+    licence: "Public domain",
+    licenceUrl: "https://creativecommons.org/publicdomain/mark/1.0/",
+    text: "https://github.com/translatable-exegetical-tools/Abbott-Smith",
+    unicode: "",
+  },
 };
 
 /* Parsing -----------------------------------------------------------------
@@ -78,6 +94,9 @@ const attrsOf = (raw) => {
 };
 
 function parse(xml) {
+  // An XML comment is not text: Abbott-Smith marks its proof-reading state in
+  // them, and they would otherwise print inside a sense.
+  xml = xml.replace(/<!--[\s\S]*?-->/g, "");
   const top = { name: "#root", attrs: {}, parts: [] };
   const stack = [top];
   let cursor = 0;
@@ -213,6 +232,29 @@ function readEntry(node, { useLevel }) {
   return entry;
 }
 
+/* Abbott-Smith is TEI/OSIS rather than Perseus's TEI.2: an <entry n="λόγος|G3056">
+ * holds the headword before the pipe and the head note in <form>, and its
+ * senses carry the meanings in <gloss> next to the New Testament references.
+ * The Greek is already Unicode, so nothing is converted. */
+function readAbbottSmith(node) {
+  const key = String(node.attrs.n ?? "");
+  // The entry id also carries the Strong's number (λόγος|G3056), and a
+  // homograph is marked on the lemma itself (μήν_2). Neither belongs in the
+  // headword a reader sees.
+  const numbered = key.split("|")[0].trim().match(/^(.*?)(?:_(\d+))?$/);
+  const lemma = numbered?.[1] ?? "";
+  const entry = { l: lemma, h: numbered?.[2] ? Number(numbered[2]) : 0, id: "" };
+  const form = node.parts.find((part) => typeof part !== "string" && part.name === "form");
+  const head = form ? textOf(form, new Set()).replace(/^†\s*/, "").replace(/[,\s]+$/, "") : "";
+  if (head) entry.t = head;
+  const etym = node.parts.find((part) => typeof part !== "string" && part.name === "etym");
+  if (etym) entry.e = textOf(etym, new Set());
+  const senses = [];
+  readSenses(node, 1, senses, false);
+  if (senses.length) entry.s = senses;
+  return entry;
+}
+
 /* Build ------------------------------------------------------------------- */
 
 function collectEntries(xml, entryName, useLevel) {
@@ -283,34 +325,42 @@ async function writeDataset(dataset, entries) {
   };
 }
 
-const files = (await readdir(sourceDir))
-  .filter((name) => /^grc\.lsj\.perseus-eng\d+\.xml$/.test(name))
-  .sort();
-if (!files.length) {
-  console.error(`no grc.lsj.perseus-eng*.xml files in ${sourceDir}`);
-  process.exit(1);
-}
+const ORDER = ["lsj", "ml", "as"];
+const metaPath = path.join(outDir, "meta.json");
+// A run with no --source adds a lexicon to the data already built. The LSJ is
+// 228 MB of source XML, and adding Abbott-Smith must not require it.
+const existing = sourceDir ? null : JSON.parse(await readFile(metaPath, "utf8"));
+const lexica = [];
+let lsjStats = null;
 
-const lsjEntries = [];
-for (const file of files) {
-  const xml = await readFile(path.join(sourceDir, file), "utf8");
-  lsjEntries.push(...collectEntries(xml, "entryFree", false));
-  console.log(`${file}: ${lsjEntries.length} LSJ entries so far`);
-}
+if (sourceDir) {
+  const files = (await readdir(sourceDir))
+    .filter((name) => /^grc\.lsj\.perseus-eng\d+\.xml$/.test(name))
+    .sort();
+  if (!files.length) {
+    console.error(`no grc.lsj.perseus-eng*.xml files in ${sourceDir}`);
+    process.exit(1);
+  }
 
-const lsj = await writeDataset(LEXICA.lsj, lsjEntries);
-console.log(`LSJ: ${lsjEntries.length} entries, ${lsj.chunkCount} files, ${(lsj.entryBytes / 1048576).toFixed(1)} MB`);
+  const lsjEntries = [];
+  for (const file of files) {
+    const xml = await readFile(path.join(sourceDir, file), "utf8");
+    lsjEntries.push(...collectEntries(xml, "entryFree", false));
+    console.log(`${file}: ${lsjEntries.length} LSJ entries so far`);
+  }
 
-const lexica = [
-  {
+  const lsj = await writeDataset(LEXICA.lsj, lsjEntries);
+  console.log(`LSJ: ${lsjEntries.length} entries, ${lsj.chunkCount} files, ${(lsj.entryBytes / 1048576).toFixed(1)} MB`);
+  lsjStats = { ...lsj, entries: lsjEntries.length };
+  lexica.push({
     ...LEXICA.lsj,
     entries: lsjEntries.length,
     headwords: lsj.headwords,
     letters: lsj.letters,
     counts: lsj.counts,
     prefixes: lsj.chunkCount,
-  },
-];
+  });
+}
 
 if (mlFile) {
   const xml = await readFile(path.resolve(mlFile), "utf8");
@@ -335,30 +385,77 @@ if (mlFile) {
     prefixes: ml.chunkCount,
   });
   console.log(`Middle Liddell: ${mlEntries.length} entries, ${ml.chunkCount} files, ${(ml.entryBytes / 1048576).toFixed(1)} MB`);
-} else {
+} else if (sourceDir) {
   console.log("no --ml given: Middle Liddell was left as it is");
 }
 
-const meta = {
-  built: new Date().toISOString().slice(0, 10),
-  entries: lsjEntries.length,
-  headwords: lsj.headwords,
-  counts: lsj.counts,
-  letters: lsj.letters,
-  prefixes: lsj.chunkCount,
-  lexica,
-  source: {
-    name: "Liddell–Scott–Jones, A Greek-English Lexicon, 9th ed. (1940), with the 1968 supplement",
-    publisher: "Clarendon Press, Oxford",
-    digitisation: "Perseus Digital Library, Tufts University",
-    text: "https://github.com/PerseusDL/lexica",
-    unicode: "https://github.com/gcelano/LSJ_GreekUnicode",
-    licence: "CC BY-SA 4.0",
-    licenceUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
-  },
-  format:
-    "Each entry keeps its senses, quotations and references; the page links the entry to Perseus, whose copy hyperlinks every reference.",
-};
+if (asFile) {
+  const xml = await readFile(path.resolve(asFile), "utf8");
+  const start = xml.indexOf("<entry");
+  const end = xml.lastIndexOf("</entry>");
+  if (start < 0 || end < 0) {
+    console.error(`no <entry> elements in ${asFile}`);
+    process.exit(1);
+  }
+  const tree = parse(xml.slice(start, end + 8));
+  const asEntries = [];
+  const seen = new Map();
+  const walk = (node) => {
+    for (const part of node.parts) {
+      if (typeof part === "string") continue;
+      if (part.name === "entry" && part.attrs.n) {
+        const entry = readAbbottSmith(part);
+        if (entry.l) {
+          if (!entry.h) {
+            entry.h = (seen.get(entry.l) ?? 0) + 1;
+            seen.set(entry.l, entry.h);
+          }
+          asEntries.push(entry);
+        }
+      }
+      walk(part);
+    }
+  };
+  walk(tree);
+  const as = await writeDataset(LEXICA.as, asEntries);
+  console.log(`Abbott-Smith: ${asEntries.length} entries, ${as.chunkCount} files, ${(as.entryBytes / 1048576).toFixed(1)} MB`);
+  lexica.push({
+    ...LEXICA.as,
+    entries: asEntries.length,
+    headwords: as.headwords,
+    letters: as.letters,
+    counts: as.counts,
+    prefixes: as.chunkCount,
+  });
+}
 
-await writeFile(path.join(outDir, "meta.json"), `${JSON.stringify(meta, null, 2)}\n`);
+if (!sourceDir) {
+  lexica.push(...(existing.lexica ?? []).filter((lexicon) => !lexica.some((next) => next.id === lexicon.id)));
+}
+lexica.sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id));
+
+const meta = sourceDir
+  ? {
+      built: new Date().toISOString().slice(0, 10),
+      entries: lsjStats.entries,
+      headwords: lsjStats.headwords,
+      counts: lsjStats.counts,
+      letters: lsjStats.letters,
+      prefixes: lsjStats.chunkCount,
+      lexica,
+      source: {
+        name: "Liddell–Scott–Jones, A Greek-English Lexicon, 9th ed. (1940), with the 1968 supplement",
+        publisher: "Clarendon Press, Oxford",
+        digitisation: "Perseus Digital Library, Tufts University",
+        text: "https://github.com/PerseusDL/lexica",
+        unicode: "https://github.com/gcelano/LSJ_GreekUnicode",
+        licence: "CC BY-SA 4.0",
+        licenceUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+      },
+      format:
+        "Each entry keeps its senses, quotations and references; the page links the entry to Perseus, whose copy hyperlinks every reference.",
+    }
+  : { ...existing, built: new Date().toISOString().slice(0, 10), lexica };
+
+await writeFile(metaPath, `${JSON.stringify(meta, null, 2)}\n`);
 console.log(`wrote meta.json with ${lexica.length} lexica`);

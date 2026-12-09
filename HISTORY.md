@@ -2,6 +2,15 @@
 
 What has been done, in order. Newest entries first.
 
+## Meanings first, and a third lexicon
+
+- **The sentence view answers with meanings instead of a paragraph.** The note about headwords, guesses and parsing is gone. Each word prints one block per lexicon — LSJ, Middle Liddell and Abbott-Smith — with the headword, its sense count and its first sense in English. A guessed form keeps its badge and now prints the guessed headword’s sense under **If this is μῆνις:**, because a beginner needs a meaning and the label keeps the guess honest. Every row ends with the Perseus word study tool and Logeion, so a word no lexicon has keeps somewhere to look; such a row says there is no dictionary form.
+- **A word page compares the lexica before the entry.** The first sense from each dictionary sits on one line under the source tabs, loaded beside the entry, so “what does it mean” is answered without switching tabs.
+- **Abbott-Smith joins the library.** *A Manual Greek Lexicon of the New Testament* (1922), 5,896 entries, public domain, from the translatable-exegetical-tools TEI edition. `build-lexicon.mjs --as=` adds it without the 228 MB LSJ source. The reader takes its glosses and New Testament references, drops the `_2` homograph marker and the Strong’s number from the headword, and the parser now strips XML comments, which Abbott-Smith uses for proof-reading state and which would otherwise print inside a sense. λόγος carries 16 senses in it.
+- **Google Translate is a link, not a frame.** The passage header puts it beside the Scaife search, labelled machine translation: Google refuses to be framed, and a machine translation is not the lexicon’s account of the words.
+- **Not added: Autenrieth.** Perseus’s Homeric lexicon file states no licence, and this page ships only texts whose reuse is clear.
+- **Checked.** 390 tests pass, and the build, verify and catalog checks pass. λόγος, μῆνιν ἄειδε θεὰ Πηληϊάδεω Ἀχιλῆος, John 1.1 and ἔλεξα were driven in Chrome against the new page.
+
 ## A page to try the lexicon on
 
 - **The detail view links a sample page of real Greek.** A selection tool with nothing Greek to select cannot be tried, so `lexicon/test.html` now holds Homer *Iliad* 1.1–5, Plato *Apology* 38a, John 1.1 and six single words, with the instructions for using them. The tool carries `@demo lexicon/test.html`; `build.mjs` copies that into the catalog and refuses a path that is not a relative page, `verify.mjs` fails when the file is missing, and the detail view puts **Test page** beside **Source file**. The page is `noindex` and holds no copy of the lexicon.

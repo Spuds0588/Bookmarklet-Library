@@ -4,14 +4,16 @@ A browser edition of two classical Greek lexica:
 
 - **Liddell–Scott–Jones, _A Greek–English Lexicon_, 9th edition (1940), with the 1968 supplement** — the full scholarly dictionary, 116,501 entries, for depth and for the history of a word's use.
 - **Liddell & Scott, _An Intermediate Greek–English Lexicon_ (1889), "Middle Liddell"** — 36,490 entries, the shorter account a reader usually wants first.
+- **Abbott-Smith, _A Manual Greek Lexicon of the New Testament_ (1922)** — 5,896 entries, the lexicon a reader of the New Testament wants, with the New Testament references beside each sense.
 
-The page reads both from data files beside it and switches between them for the same headword. The Ancient Greek lookup bookmarklet frames the page with the selected word.
+The page reads all three from data files beside it, quotes the first sense of each under a headword, and switches between them for the same headword. The Ancient Greek lookup bookmarklet frames the page with the selected word.
 
 ## Where the text comes from
 
 - Both texts are the Perseus Digital Library's digitisation. The LSJ is published by [PerseusDL/lexica](https://github.com/PerseusDL/lexica) under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); Middle Liddell is Perseus text `1999.04.0058`, published by [blinskey/middle-liddell](https://github.com/blinskey/middle-liddell) under [CC BY-SA 3.0 US](https://creativecommons.org/licenses/by-sa/3.0/us/). Perseus asks that reuse credit the library in a bibliographic form with a link and identify the source repository: both are in the page's colophon.
 - The LSJ XML used here is [Giuseppe Celano's Unicode conversion](https://github.com/gcelano/LSJ_GreekUnicode) of the Perseus files. Middle Liddell is kept in Perseus's Beta Code, and the build converts it: `lo/gos` → `λόγος`, `o(` → `ὁ` (the parenthesis is the rough breathing, not the smooth one). Only text marked `lang="greek"` is converted, because the Latin glosses in the same entry (`oratio`, `ratio`) would otherwise turn into nonsense.
 - Both lexica themselves are public domain; the electronic editions carry the Perseus licences. The derived files under `data/` are offered under the same licences as their sources.
+- Abbott-Smith is the [translatable-exegetical-tools TEI edition](https://github.com/translatable-exegetical-tools/Abbott-Smith) of the 1922 Scribner text, in the public domain. Its Greek is already Unicode, and its senses carry the meanings in `<gloss>` beside the New Testament references, so the build keeps both. The entry id also holds the Strong’s number (`λόγος|G3056`); the headword is what is stored. Perseus’s Autenrieth (Homeric) lexicon is not included: its file states no licence, and this page ships only texts whose reuse is clear.
 
 ## What the data is, and is not
 
@@ -27,7 +29,7 @@ The page explains how to read an entry: Roman numerals are the main sense divisi
 
 Selecting a whole sentence gives a reading, not a translation. The bookmarklet sends the sentence as `?phrase=…`; the page keeps its words in order with their punctuation, looks each word up in both lexica, and prints one row per word: the headword it found, the number of senses, and the first sense as a short excerpt. A click on a headword opens its full entry.
 
-A word in the accusative or the aorist is usually not a headword, so a miss falls back to **a guess**: the page trims the ending and keeps headwords that start with what is left (`λόγου` reaches `λόγος`, `ἔλεξα` is out of reach). A guessed row is marked **guessed form** and carries no gloss, because a guessed lemma is not the meaning of that word; the Perseus word study link beside it is the honest answer. The page says in its own words that this is not a translation: the lexica give the senses a word can carry, and know nothing about the syntax of the sentence. A selection longer than 40 words is read to the fortieth and says so.
+A word in the accusative or the aorist is usually not a headword, so a miss falls back to **a guess**: the page trims the ending and keeps headwords that start with what is left (`λόγου` reaches `λόγος`, `ἔλεξα` is out of reach). A guessed row is marked **guessed form** and prints the guessed headword’s first sense under **If this is μῆνις:**, because a beginner needs a meaning and the label keeps it honest — Πηληϊάδεω reaches πήληξ, which is wrong. Every row ends with the Perseus word study tool, which parses the form, and Logeion; a row with no headword in any lexicon says so and keeps those links. The passage header adds the Scaife corpus search and a **Google Translate** link, which the page calls machine translation and never the meaning of the passage. A selection longer than 40 words is read to the fortieth and says so.
 
 ## Try it on a sample page
 
@@ -41,6 +43,8 @@ data/index/<letter>.json     [[lemma, homograph, perseus id, article], …] for 
 data/e/<prefix>.json         LSJ entries whose headword starts with that prefix
 data/ml/index/<letter>.json  the same index for Middle Liddell
 data/ml/e/<prefix>.json      Middle Liddell entries
+data/as/index/<letter>.json  the same index for Abbott-Smith
+data/as/e/<prefix>.json      Abbott-Smith entries
 ```
 
 `<letter>` is one Latin letter from the table in the build script (α a, β b, γ g, δ d, ε e, ζ z, η h, θ q, ι i, κ k, λ l, μ m, ν n, ξ c, ο o, π p, ρ r, σ s, τ t, υ u, φ f, χ x, ψ y, ω w). `<prefix>` is the same table applied to the first two letters of the folded headword (`λόγος` → `lo`, `ἄνθρωπος` → `an`); a one-letter headword uses one letter (`a.json`). Anything that does not start with a Greek letter is in `other.json`.

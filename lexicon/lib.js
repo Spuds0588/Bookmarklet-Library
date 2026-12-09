@@ -294,6 +294,11 @@ export const perseusMorphUrl = (word) =>
 export const scaifeSearchUrl = (word) => `https://scaife.perseus.org/search/?q=${encodeURIComponent(word)}`;
 export const logeionUrl = (word) => `https://logeion.uchicago.edu/lookup/${encodeURIComponent(word)}`;
 export const lsjGrUrl = (word) => `https://lsj.gr/wiki/${encodeURIComponent(word)}`;
+/* Machine translation, offered as a link because Google refuses to be framed.
+ * The page says it is machine translation: it is a second opinion, not the
+ * lexicon's own account of the words. */
+export const translateUrl = (phrase) =>
+  `https://translate.google.com/?sl=el&tl=en&text=${encodeURIComponent(phrase)}&op=translate`;
 
 /* The grammatical labels LSJ compresses. Shown in the page's legend so a
  * reader who is not a classicist can still read "aor. part. med.". */

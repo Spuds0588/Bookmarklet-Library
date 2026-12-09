@@ -23,6 +23,7 @@ import {
   scaifeSearchUrl,
   suggestHeadwords,
   tokenWord,
+  translateUrl,
   translit,
 } from "./lib.js";
 
@@ -57,6 +58,15 @@ const link = (label, href, className) => {
   node.target = "_blank";
   return node;
 };
+
+/* The data keeps the XML as it was written, and a handful of entries carry
+ * `&lt;` or `&amp;` from the source. Decode at the one place that prints text,
+ * so no entry shows markup to a reader. */
+const ENTITIES = { lt: "<", gt: ">", amp: "&", quot: '"', apos: "'" };
+const plain = (text) => String(text ?? "").replace(/&(lt|gt|amp|quot|apos);/g, (match, name) => ENTITIES[name]);
+
+const joinNames = (names) =>
+  names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 
 const json = async (path) => {
   const response = await fetch(path);
@@ -113,7 +123,7 @@ function renderMasthead() {
   if (!meta) return;
   const total = lexica().reduce((sum, lexicon) => sum + (lexicon.entries ?? 0), 0);
   document.querySelector(".masthead .sub").textContent =
-    `${lexica().map((lexicon) => lexicon.short).join(" and ")} · ${total.toLocaleString("en")} entries from the Perseus Digital Library`;
+    `${joinNames(lexica().map((lexicon) => lexicon.short))} · ${total.toLocaleString("en")} entries, each from its own text`;
 }
 
 function renderColophon() {
@@ -125,8 +135,8 @@ function renderColophon() {
       el("span", "mono", lexicon.short),
       document.createTextNode(` ${lexicon.title}. ${lexicon.entries.toLocaleString("en")} entries. `),
       link(lexicon.licence, lexicon.licenceUrl),
-      document.createTextNode(`. Text via `),
-      link("Perseus", lexicon.text),
+      document.createTextNode(`. Text from `),
+      link(lexicon.id === "as" ? "the Abbott-Smith TEI edition" : "Perseus", lexicon.text),
       lexicon.unicode ? document.createTextNode("; Unicode text from ") : document.createTextNode("."),
     );
     if (lexicon.unicode) line.append(link("Giuseppe Celano’s conversion", lexicon.unicode), document.createTextNode("."));
@@ -135,7 +145,7 @@ function renderColophon() {
   const built = el("p", "built");
   built.append(
     el("span", "mono", "Rebuild"),
-    document.createTextNode(" node scripts/build-lexicon.mjs --source=<LSJ XML> --ml=<Middle Liddell XML>"),
+    document.createTextNode(" node scripts/build-lexicon.mjs --source=<LSJ XML> --ml=<Middle Liddell XML> [--as=<Abbott-Smith XML>]"),
   );
   colophon.append(built);
 }
@@ -176,7 +186,7 @@ function senseList(entry) {
     const level = Math.min(sense.lv || 1, 5);
     const item = el("li", `sense lv${level}`);
     item.append(el("span", "n", sense.n || "·"));
-    item.append(el("p", null, sense.t));
+    item.append(el("p", null, plain(sense.t)));
     list.append(item);
   }
   return list;
@@ -200,9 +210,14 @@ function sourceAside(entry, lexicon) {
     dl.append(dd);
   };
 
-  const perseus = lexicon.id === "lsj" ? perseusUrl(entry.id) : perseusMiddleLiddellUrl(entry.l);
+  const entryLink =
+    lexicon.id === "lsj"
+      ? link(`Perseus ${lexicon.short}`, perseusUrl(entry.id))
+      : lexicon.id === "ml"
+        ? link(`Perseus ${lexicon.short}`, perseusMiddleLiddellUrl(entry.l))
+        : link(`Logeion (${lexicon.short})`, logeionUrl(entry.l));
   row("Cite this", el("span", null, bibliographicCitation(entry, lexicon)));
-  row("This entry", link(`Perseus ${lexicon.short}`, perseus));
+  row("This entry", entryLink);
   row(
     "Elsewhere",
     link("Logeion", logeionUrl(entry.l)),
@@ -217,7 +232,7 @@ function sourceAside(entry, lexicon) {
     el(
       "p",
       "hint",
-      "Logeion carries the LSJ, Middle Liddell, Autenrieth (Homer), Abbott-Smith (New Testament) and Bailly in one place; lsj.gr adds Bailly and the English LSJ. Perseus’s word study tool parses an inflected form to its lemma.",
+      "Logeion adds Autenrieth (Homer), Bailly and the other classical lexica in one place; lsj.gr adds Bailly and the English LSJ. Perseus’s word study tool parses an inflected form to its lemma.",
     ),
   );
   return aside;
@@ -243,11 +258,41 @@ function readingGuide() {
   return details;
 }
 
+/* Every lexicon's first sense on one line, above the entry itself: the page
+ * answers "what does it mean" before a reader has to change tabs. The full
+ * entries stay below, one tab each. */
+function renderGlance(word, availability) {
+  const box = el("aside", "glance");
+  box.append(el("p", "mono", "First sense in each lexicon"));
+  const dl = el("dl");
+  box.append(dl);
+  for (const { lexicon, has } of availability) {
+    const row = el("div", "glance-row");
+    const dd = el("dd");
+    row.append(el("dt", null, lexicon.short), dd);
+    dl.append(row);
+    if (!has) {
+      dd.append(el("span", "phrase-none", "no entry"));
+      continue;
+    }
+    dd.append(el("span", "phrase-none", "reading…"));
+    chunkFor(lexicon, word)
+      .then((rows) => {
+        const { entries } = matchEntries(rows, word);
+        const gloss = entries.length ? shorten(plain(entries[0].s?.find((sense) => sense.t)?.t ?? ""), 140) : "";
+        dd.replaceChildren(document.createTextNode(gloss || "Open the entry for its senses."));
+      })
+      .catch(() => dd.replaceChildren(el("span", "phrase-none", "could not load")));
+  }
+  return box;
+}
+
 function renderEntry(entries, lexicon, availability) {
   main.replaceChildren();
   const word = entries[0].l;
   const nav = sourceSwitch(lexicon, availability, word);
   if (nav) main.append(nav);
+  if (availability.length > 1) main.append(renderGlance(word, availability));
 
   entries.forEach((entry, index) => {
     const article = el("article", "entry");
@@ -266,14 +311,14 @@ function renderEntry(entries, lexicon, availability) {
 
     // The lead repeats the headword and its article; show it when it says more.
     if (entry.t && fold(entry.t).length > fold(entry.l).length + 8) {
-      head.append(el("p", "lead", entry.t));
+      head.append(el("p", "lead", plain(entry.t)));
     }
     article.append(head);
 
     if (entry.s?.length) article.append(senseList(entry));
     if (entry.e) {
       const etym = el("section", "etym");
-      etym.append(el("h3", "mono", "Etymology"), el("p", null, entry.e));
+      etym.append(el("h3", "mono", "Etymology"), el("p", null, plain(entry.e)));
       article.append(etym);
     }
     article.append(sourceAside(entry, lexicon));
@@ -290,7 +335,7 @@ function renderMissing(word, near, lexicon) {
   block.append(el("h2", null, `No ${lexicon.short} headword matches this word.`));
   const note = el("p");
   note.append(
-    document.createTextNode(`“${word}” may be an inflected form: the lexicon lists headwords, not every case or tense. `),
+    document.createTextNode(`“${word}” may be an inflected form: the lexica list headwords, not every case or tense. `),
     link("Perseus’s word study tool", perseusMorphUrl(word)),
     document.createTextNode(" parses it, and "),
     link("Logeion", logeionUrl(word)),
@@ -332,14 +377,20 @@ const shorten = (text, max = 170) => {
   return clean.length > max ? `${clean.slice(0, max - 1).trimEnd()}…` : clean;
 };
 
-const firstSense = (entry) => shorten(entry.s?.find((sense) => sense.t)?.t ?? "");
+const firstSense = (entry) => shorten(plain(entry.s?.find((sense) => sense.t)?.t ?? ""));
 
+/* One lexicon's answer for one word: the headword it found, how many senses it
+ * has, and the first sense itself. The meaning is the point of the row, so it
+ * is printed here rather than left behind a tab; both lexica are read side by
+ * side for the same word. */
 function phraseSource(result) {
-  const line = el("p", "phrase-source");
-  line.append(el("span", "mono", result.lexicon.short));
+  const block = el("div", "phrase-source");
+  const head = el("p", "phrase-source-head");
+  head.append(el("span", "mono", result.lexicon.short));
   if (!result.entries.length) {
-    line.append(el("span", "phrase-none", "no entry"));
-    return line;
+    head.append(el("span", "phrase-none", "no entry"));
+    block.append(head);
+    return block;
   }
   // Homographs of one headword read as one word in a sentence; the entry shows
   // them apart.
@@ -347,21 +398,34 @@ function phraseSource(result) {
     (entry, index, all) => all.findIndex((other) => other.l === entry.l) === index,
   );
   entries.forEach((entry, index) => {
-    if (index) line.append(el("span", "sep", "·"));
+    if (index) head.append(el("span", "sep", "·"));
     const button = el("button", "lemma", entry.l);
     button.type = "button";
     button.lang = "grc";
     button.title = `Open the ${result.lexicon.short} entry for ${entry.l}`;
     button.addEventListener("click", () => openWord(entry.l, { src: result.lexicon.id }));
-    line.append(button);
-    if (entry.s?.length) line.append(el("span", "count", String(entry.s.length)));
+    head.append(button);
+    if (entry.s?.length) {
+      head.append(el("span", "count", `${entry.s.length} ${entry.s.length === 1 ? "sense" : "senses"}`));
+    }
   });
-  if (result.how === "guess") {
+
+  const guessed = result.how === "guess";
+  if (guessed) {
     const badge = el("span", "badge", "guessed form");
     badge.title = "The ending was trimmed to find this headword. It is not a parse: the Perseus word study tool gives the case and the tense.";
-    line.append(badge);
+    head.append(badge);
   }
-  return line;
+  block.append(head);
+
+  const gloss = firstSense(entries[0]);
+  if (gloss) {
+    const line = el("p", guessed ? "phrase-gloss guessed" : "phrase-gloss");
+    if (guessed) line.append(el("span", "guess-label", `If this is ${entries[0].l}:`));
+    line.append(document.createTextNode(gloss));
+    block.append(line);
+  }
+  return block;
 }
 
 function phraseRow(row) {
@@ -379,23 +443,20 @@ function phraseRow(row) {
 
   const found = row.per.filter((result) => result.entries.length);
   if (!found.length) {
-    body.append(el("p", "phrase-none", "No headword matches this word."));
+    body.append(el("p", "phrase-none", "No dictionary form found for this word. It may be inflected."));
   } else {
     for (const result of found) body.append(phraseSource(result));
-    // A guessed lemma is not the meaning of this word, so it carries no gloss.
-    const certain = found.find((result) => result.how !== "guess");
-    if (certain) body.append(el("p", "phrase-gloss", firstSense(certain.entries[0])));
   }
 
+  // The links stay under every word, matched or not: no entry is exactly the
+  // case where a reader needs somewhere else to look.
   const links = el("p", "phrase-links");
-  if (found.length !== row.per.length || found.some((result) => result.how === "guess")) {
-    links.append(link("Perseus word study", perseusMorphUrl(row.word)));
-    links.append(link("Logeion", logeionUrl(row.word)));
-  }
+  links.append(link("Perseus word study", perseusMorphUrl(row.word)));
+  links.append(link("Logeion", logeionUrl(row.word)));
   if (found.length && found.every((result) => result.lexicon.id !== "lsj")) {
-    links.append(link("lsj.gr", lsjGrUrl(found[0].entries[0].l)));
+    links.append(link("lsj.gr", lsjGrUrl(row.word)));
   }
-  if (links.childElementCount) body.append(links);
+  body.append(links);
 
   item.append(body);
   return item;
@@ -413,16 +474,11 @@ function renderPhrase(phrase, rows, truncated) {
   );
   block.append(head);
 
-  block.append(
-    el(
-      "p",
-      "phrase-note",
-      "Each word is looked up as a headword, in the LSJ and in Middle Liddell. This is not a translation: the lexica give the senses a word can carry, and they know nothing about the syntax of this sentence. A guessed form is marked, because a stem guess is not a parse. Follow the Perseus word study link to see the case and the tense.",
-    ),
-  );
-
   const actions = el("p", "phrase-links");
   actions.append(link("Scaife corpus search for these words", scaifeSearchUrl(phrase)));
+  const translate = link("Google Translate (machine translation)", translateUrl(phrase));
+  translate.title = "Opens Google Translate in a new tab. It gives a machine translation, not the lexicon’s account of the words.";
+  actions.append(translate);
   block.append(actions);
 
   const list = el("ol", "phrase-words");
