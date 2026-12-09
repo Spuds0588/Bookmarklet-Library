@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta
+      name="description"
+      content="A page of Ancient Greek to try the library's Ancient Greek lookup bookmarklet on: Homer, Plato and the New Testament, plus single words."
+    />
+    <title>Ancient Greek sample text · Bookmarklet Library</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --paper: #fbfaf8;
+        --ink: #111;
+        --muted: #666;
+        --rule: #ccc;
+        --wash: #f2f0ec;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        background: var(--paper);
+        color: var(--ink);
+      }
+      body {
+        margin: 0 auto;
+        padding: 40px 20px 64px;
+        max-width: 760px;
+        font: 16px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      a {
+        color: inherit;
+      }
+      .kicker,
+      .label,
+      .note,
+      .foot {
+        font: 10px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      h1 {
+        margin: 6px 0 10px;
+        font: 400 32px/1.15 Georgia, "Times New Roman", serif;
+      }
+      .intro {
+        margin: 0 0 28px;
+        padding-bottom: 20px;
+        border-bottom: 1px solid var(--rule);
+      }
+      .intro p {
+        margin: 0 0 10px;
+      }
+      .how {
+        margin: 16px 0 0;
+        padding: 12px 14px;
+        border: 1px solid var(--rule);
+        background: var(--wash);
+        font-size: 14px;
+      }
+      .how b {
+        font-weight: 600;
+      }
+      section {
+        margin: 0 0 28px;
+      }
+      .label {
+        display: block;
+        margin: 0 0 8px;
+      }
+      .source {
+        margin: 0 0 10px;
+        font: 400 15px/1.4 Georgia, "Times New Roman", serif;
+        font-style: italic;
+        color: var(--muted);
+      }
+      .greek {
+        margin: 0;
+        font: 400 20px/1.9 Georgia, "Times New Roman", serif;
+      }
+      .greek span {
+        display: block;
+      }
+      .words {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .words li {
+        padding: 5px 10px;
+        border: 1px solid var(--rule);
+        font: 400 18px/1.3 Georgia, "Times New Roman", serif;
+      }
+      .foot {
+        margin-top: 32px;
+        padding-top: 16px;
+        border-top: 1px solid var(--rule);
+        letter-spacing: 0.06em;
+        text-transform: none;
+        font-size: 12px;
+      }
+      .foot a {
+        text-decoration: none;
+        border-bottom: 1px solid var(--rule);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --paper: #121212;
+          --ink: #f5f5f5;
+          --muted: #a8a8a8;
+          --rule: #3a3a3a;
+          --wash: #1b1b1b;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="intro">
+      <p class="kicker">Bookmarklet Library · sample text</p>
+      <h1>Ancient Greek to look up</h1>
+      <p>
+        This page is here so the Ancient Greek lookup has real text to work on. Select one word or a whole sentence,
+        then click the <b>🏛️ Ancient Greek lookup</b> bookmarklet.
+      </p>
+      <p class="how">
+        <b>How to try it:</b> drag over a word, or over a whole line, with the mouse. Then click the bookmarklet on your
+        bookmarks bar. The page reads a sentence word by word and shows the LSJ and Middle Liddell beside each word. It
+        does not translate the sentence: a dictionary gives the senses a word can carry, not the meaning of a passage.
+      </p>
+    </header>
+
+    <section>
+      <span class="label">Homer, Iliad 1.1–5</span>
+      <p class="source">The opening of the poem, and the line that most Greek courses begin with.</p>
+      <p class="greek" lang="grc">
+        <span>μῆνιν ἄειδε θεὰ Πηληϊάδεω Ἀχιλῆος</span>
+        <span>οὐλομένην, ἣ μυρί’ Ἀχαιοῖς ἄλγε’ ἔθηκε,</span>
+        <span>πολλὰς δ’ ἰφθίμους ψυχὰς Ἄϊδι προΐαψεν</span>
+        <span>ἡρώων, αὐτοὺς δὲ ἑλώρια τεῦχε κύνεσσιν</span>
+        <span>οἰωνοῖσί τε πᾶσι, Διὸς δ’ ἐτελείετο βουλή,</span>
+      </p>
+    </section>
+
+    <section>
+      <span class="label">Plato, Apology 38a</span>
+      <p class="source">Attic prose, and a sentence that is quoted more often than it is read in context.</p>
+      <p class="greek" lang="grc">ὁ δὲ ἀνεξέταστος βίος οὐ βιωτὸς ἀνθρώπῳ.</p>
+    </section>
+
+    <section>
+      <span class="label">John 1.1</span>
+      <p class="source">Koine Greek, for the same word in a later dialect.</p>
+      <p class="greek" lang="grc">Ἐν ἀρχῇ ἦν ὁ λόγος, καὶ ὁ λόγος ἦν πρὸς τὸν θεόν, καὶ θεὸς ἦν ὁ λόγος.</p>
+    </section>
+
+    <section>
+      <span class="label">Single words</span>
+      <p class="source">One at a time, to see a full entry rather than a row.</p>
+      <ul class="words" lang="grc">
+        <li>λόγος</li>
+        <li>μῆνιν</li>
+        <li>ψυχή</li>
+        <li>ἀρετή</li>
+        <li>ἄνθρωπος</li>
+        <li>Πηληϊάδεω</li>
+      </ul>
+    </section>
+
+    <p class="foot">
+      Texts are public domain and follow the Perseus Digital Library editions.
+      <a href="./index.html">Open the lexicon</a> · <a href="../index.html#t/greek-word-lookup">Get the bookmarklet</a>
+    </p>
+  </body>
+</html>

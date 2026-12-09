@@ -111,6 +111,11 @@ function parseSource(slug, file, text) {
   if (credit && !/^https?:\/\//.test(credit)) throw new Error(`${file}: @credit must be an http(s) URL`);
   if (external && !credit) throw new Error(`${file}: @external needs @author and @credit so the other repo is named`);
 
+  // A sample page in this repository where the tool has something real to work
+  // on. It is a page a reader can open, never a second copy of the tool.
+  const demo = (meta.demo ?? "").trim();
+  if (demo && !/^[\w./-]+\.html$/.test(demo)) throw new Error(`${file}: @demo must be an .html page in this repository`);
+
   return {
     slug,
     name: meta.name,
@@ -127,6 +132,7 @@ function parseSource(slug, file, text) {
     external: Boolean(external),
     externalUrl: external,
     source: path.relative(root, file).split(path.sep).join("/"),
+    ...(demo ? { demo } : {}),
     // Percent-encoding keeps quotes, hashes and percent signs intact in an href;
     // an external entry's href is the install page it points at.
     href: external || "javascript:" + encodeURIComponent(code),

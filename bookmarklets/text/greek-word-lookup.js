@@ -6,6 +6,7 @@
  * @traits network, web-app
  * @added 2026-12-07
  * @featured false
+ * @demo lexicon/test.html
  */
 void (function () {
   const BASE = globalThis.__BL_LEXICON_BASE__ || "https://spuds0588.github.io/Bookmarklet-Library/lexicon/";

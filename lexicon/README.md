@@ -29,6 +29,10 @@ Selecting a whole sentence gives a reading, not a translation. The bookmarklet s
 
 A word in the accusative or the aorist is usually not a headword, so a miss falls back to **a guess**: the page trims the ending and keeps headwords that start with what is left (`λόγου` reaches `λόγος`, `ἔλεξα` is out of reach). A guessed row is marked **guessed form** and carries no gloss, because a guessed lemma is not the meaning of that word; the Perseus word study link beside it is the honest answer. The page says in its own words that this is not a translation: the lexica give the senses a word can carry, and know nothing about the syntax of the sentence. A selection longer than 40 words is read to the fortieth and says so.
 
+## Try it on a sample page
+
+`lexicon/test.html` is a page of real text — Iliad 1.1–5, Plato's *Apology* 38a, John 1.1 and six single words — to select from and run the bookmarklet on. The tool's detail view links it as **Test page**, through the `@demo` line in `bookmarklets/text/greek-word-lookup.js`. The page is `noindex`, holds no copy of the lexicon, and is there only because a bookmarklet needs something to read.
+
 ## Data files
 
 ```

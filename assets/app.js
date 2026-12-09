@@ -468,6 +468,9 @@ function fillDetail(item) {
     <a class="ghost-btn" href="${esc(item.external ? item.credit : item.source)}" target="_blank" rel="noopener">
       <svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg> ${item.external ? "Repository" : "Source file"}
     </a>
+    ${item.demo ? `<a class="ghost-btn" href="${esc(item.demo)}" target="_blank" rel="noopener" title="A page of text this tool has something to work on">
+      <svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg> Test page
+    </a>` : ""}
     ${item.author ? `<a class="ghost-btn" href="${esc(item.credit)}" target="_blank" rel="noopener">
       <svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg> Original source
     </a>` : ""}

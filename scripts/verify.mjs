@@ -66,6 +66,10 @@ for (const item of catalog.items) {
     problems.push(`${item.slug}: author and credit must be present together`);
   }
   if (item.credit && !/^https?:\/\//.test(item.credit)) problems.push(`${item.slug}: credit is not an http(s) URL`);
+  if (item.demo) {
+    if (!/^[\w./-]+\.html$/.test(item.demo)) problems.push(`${item.slug}: demo page is not a relative .html path`);
+    else await readFile(path.join(root, item.demo), "utf8").catch(() => problems.push(`${item.slug}: demo page ${item.demo} is missing`));
+  }
   if (seenNames.has(item.name)) problems.push(`${item.slug}: duplicate name "${item.name}"`);
   seenNames.add(item.name);
   if (!EMOJI.test(item.name)) problems.push(`${item.slug}: name has no leading emoji`);
