@@ -2,6 +2,11 @@
 
 What has been done, in order. Newest entries first.
 
+## A page to try the lexicon on
+
+- **The detail view links a sample page of real Greek.** A selection tool with nothing Greek to select cannot be tried, so `lexicon/test.html` now holds Homer *Iliad* 1.1–5, Plato *Apology* 38a, John 1.1 and six single words, with the instructions for using them. The tool carries `@demo lexicon/test.html`; `build.mjs` copies that into the catalog and refuses a path that is not a relative page, `verify.mjs` fails when the file is missing, and the detail view puts **Test page** beside **Source file**. The page is `noindex` and holds no copy of the lexicon.
+- **Run on the live page with the shipped bookmarklet.** After the push, the detail view on `spuds0588.github.io` listed `Test page -> lexicon/test.html`, and the live page answered 200. Selecting λόγος opened its entry in both source tabs; John 1.1 travelled as `?phrase=…` and the page read all 17 words with both lexica on each row; the frame stayed inside the 8 s window, so the fallback never appeared. The captures are `/tmp/bl-greek/prod5-word.png`, `prod5-sentence.png` and `prod5-detail-links.png`.
+
 ## A sentence, one word at a time
 
 - **A whole sentence can be looked up now, and the page says what that is.** Selecting a line of Greek and running the Ancient Greek tool sends it as `?phrase=…`; the lexicon page keeps the words in order and their punctuation, looks each one up in the LSJ and in Middle Liddell, and prints a row per word with the headword, its sense count and a short first sense. A click on a headword opens the full entry, and a single word still routes exactly as before (`?word=`). Clearing a guess, a quotation or a full stop from the word is what makes the sentence readable; `parsePhrase` takes `phrase`, then `word`, then the hash, so an older link with spaces in `word` is read as a sentence rather than cut to its first word.
