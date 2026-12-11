@@ -2,6 +2,12 @@
 
 What has been done, in order. Newest entries first.
 
+## A support session across two networks
+
+- **The support bookmarklet was driven from two machines at once.** The sharer ran the bookmarklet in Chrome on this computer; the helper joined from a GitHub Codespace, a different network. The room code was read from the sharer's window and typed into the helper's page. The helper's status went to **Helper connected**, its video element carried the live track (800×500), the chat line arrived on the sharer's screen, and the helper's pointer landed as a ring at 61.9 % / 41.9 % of the picture. The sharer's status stayed **Helper connected** until the session closed, so PeerJS signalling, the data channel, the media channel and the one-helper rule all held across the two networks.
+- **No screenshot was added, and the slot says why.** Headless Chrome accepts `getDisplayMedia`, but it always returns the tab that asked for it, whatever source flag is passed, and the tab that asks is the support window itself. The session's picture was therefore the support page sharing the support page, and the helper saw that recursion. A capture of it would misstate what the tool shows a helper, so `share-screen-support` keeps its reason. Photographing the real session needs a display Chrome can pick another surface from; the test run itself is recorded here.
+- **The picker was left as it was.** Opening it on tabs, and not preselecting the support window's own tab, was tried for the capture and reverted: it changed what every sharer sees for the sake of a headless run that still could not pick the page. The page keeps the plain capture request.
+
 ## Meanings first, and a third lexicon
 
 - **The sentence view answers with meanings instead of a paragraph.** The note about headwords, guesses and parsing is gone. Each word prints one block per lexicon — LSJ, Middle Liddell and Abbott-Smith — with the headword, its sense count and its first sense in English. A guessed form keeps its badge and now prints the guessed headword’s sense under **If this is μῆνις:**, because a beginner needs a meaning and the label keeps the guess honest. Every row ends with the Perseus word study tool and Logeion, so a word no lexicon has keeps somewhere to look; such a row says there is no dictionary form.

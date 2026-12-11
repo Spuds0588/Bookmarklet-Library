@@ -189,13 +189,7 @@ export const init = (win = globalThis) => {
     start.disabled = true;
     lobbyNote.textContent = "Waiting for the browser's share picker…";
     try {
-      // The picker opens on tabs, because the helper needs the page the person
-      // is stuck on. It must not preselect this window's own tab: the person
-      // would share the support page and the helper would see only that.
-      stream = await win.navigator.mediaDevices.getDisplayMedia({
-        video: { displaySurface: "browser", frameRate: { ideal: 15 } },
-        audio: false,
-      });
+      stream = await win.navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15 } }, audio: false });
     } catch {
       // The stage is not up yet, so a status line inside it would be invisible.
       start.disabled = false;

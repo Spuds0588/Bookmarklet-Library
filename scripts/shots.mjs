@@ -652,8 +652,11 @@ const REASONS = {
   "allow-paste": "no-effect",
   // The merge runs in our own window and ends with a file on disk.
   "pdf-merge": "external",
-  // The share happens in our own window, between two people, and a headless
-  // run has no screen to grant; the lobby alone would not be the tool working.
+  // The share happens in our own window between two people. Headless Chrome
+  // grants the capture, but only ever of the tab that asks, so a capture here
+  // would show the support page sharing itself; the lobby alone would not be
+  // the tool working. The two-device run that checked the session is recorded
+  // in HISTORY.md instead.
   "share-screen-support": "external",
   // The workbook is a download, so the page keeps the table it started with.
   "table-to-excel": "download",
