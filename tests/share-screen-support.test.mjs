@@ -101,6 +101,10 @@ test("the hosted page has no way to drive the other computer", async () => {
   }
   assert.doesNotMatch(app, /getUserMedia/, "the session is screen and pointer only");
   assert.match(app, /getDisplayMedia/);
+  // The picker opens on the tab in front of the sharer, so the helper sees the
+  // page the person needs help with rather than the whole desktop.
+  assert.match(app, /displaySurface: "browser"/);
+  assert.match(app, /preferCurrentTab: true/);
   assert.match(html, /unpkg\.com\/peerjs@1\.5\.4/);
   assert.match(html, /name="robots" content="noindex"/);
   assert.match(html, /view only/i);
